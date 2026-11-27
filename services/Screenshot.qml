@@ -1,5 +1,6 @@
 pragma Singleton
 import QtQuick
+import QtCore
 import Quickshell
 import Quickshell.Io
 
@@ -20,6 +21,10 @@ Singleton {
     property string message: ""
     property bool success: false
     property string operation: ""
+
+    function userDirectory(location) {
+        return decodeURIComponent(StandardPaths.writableLocation(location).toString().replace(/^file:\/\//, ""))
+    }
 
     function beginArea(output) {
         outputName = output
@@ -46,7 +51,8 @@ Singleton {
         if (recording || launchingRecording) return
         launchingRecording = true
         recordingSeconds = 0
-        recordingProcess.exec([Quickshell.shellPath("helpers/screenshot.sh"), "record-start", output, audioMode || "none"])
+        recordingProcess.exec([Quickshell.shellPath("helpers/screenshot.sh"), "record-start", output,
+            audioMode || "none", userDirectory(StandardPaths.MoviesLocation)])
     }
     function stopRecording() {
         if (!recording) return
@@ -58,7 +64,9 @@ Singleton {
         success = false
         operation = action
         message = action === "copy" ? "Copying…" : "Saving…"
-        worker.exec([Quickshell.shellPath("helpers/screenshot.sh"), action, previewPath])
+        const command = [Quickshell.shellPath("helpers/screenshot.sh"), action, previewPath]
+        if (action === "save") command.push(userDirectory(StandardPaths.PicturesLocation))
+        worker.exec(command)
     }
     function reset() {
         selecting = false

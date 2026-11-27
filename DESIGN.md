@@ -50,11 +50,11 @@ The `Compositor` service exposes normalized workspace state, titles, layout swit
 
 The same menu IPC target accepts `clipboard`, `wallpapers`, `launcher`, and `screenshot`. Hyprland maps them to Super+C, Super+W, Super+Space, and Print. These routes contain no compositor-specific UI logic.
 
-The launcher filters installed desktop entries and launches the selection. The wallpaper drawer lists images in `~/Pictures/Wallpapers`. The selected file is saved in the shell's data directory, displayed on its own layer with a 310 ms crossfade after loading, and used by Matugen.
+The launcher filters installed desktop entries and launches the selection. The wallpaper drawer lists images in the XDG Pictures directory under `Wallpapers`. The selected file is saved in the shell's data directory, displayed on its own layer with a 310 ms crossfade after loading, and used by Matugen.
 
 Clipboard history holds text in memory and supports search, restoring, pinning and removing entries. Background capture prefers wl-paste, with Qt clipboard changes as the final fallback.
 
-Print opens a compact capture chooser. Screenshots use a full-output area selector followed by a rounded preview with Copy and Save actions; Ctrl+C and Ctrl+S remain available without on-screen hints, and a completed action closes the overlay. Files are saved to `~/Pictures/Screenshots`. Recording captures the current display into `~/Videos/Recordings` and exposes a pulsing stop indicator in the connectivity group. The color picker is available through IPC and `Super+Shift+C`, copies a sampled HEX value, and confirms through the shell notification system. Shell-owned notification banners use one restrained shared sound.
+Print opens a compact capture chooser. Screenshots use a full-output area selector followed by a rounded preview with Copy and Save actions; Ctrl+C and Ctrl+S remain available without on-screen hints, and a completed action closes the overlay. Files are saved to the XDG Pictures directory under `Screenshots`. Recording captures the current display into the XDG Videos directory under `Recordings` and exposes a pulsing stop indicator in the connectivity group. The color picker is available through IPC and `Super+Shift+C`, copies a sampled HEX value, and confirms through the shell notification system. Shell-owned notification banners use one restrained shared sound.
 
 ## Session lock
 

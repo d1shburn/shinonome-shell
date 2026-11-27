@@ -42,7 +42,7 @@ case "$action" in
         printf 'COPIED:%s\n' "$file"
         ;;
     save)
-        screenshots_dir="$(xdg-user-dir PICTURES)/Screenshots"
+        screenshots_dir="${3:-"${HOME}/Pictures"}/Screenshots"
         [ -f "$file" ] || fail "Screenshot is no longer available"
         mkdir -p "$screenshots_dir"
         target="$screenshots_dir/Screenshot_$(date +%Y-%m-%d_%H-%M-%S).png"
@@ -50,7 +50,7 @@ case "$action" in
         printf 'SAVED:%s\n' "$target"
         ;;
     record-start)
-        recordings_dir="$(xdg-user-dir VIDEOS)/Recordings"
+        recordings_dir="${4:-"${HOME}/Videos"}/Recordings"
         command -v wf-recorder >/dev/null 2>&1 || fail "Install gui-apps/wf-recorder to record the screen"
         output=${2:-}
         audio=${3:-none}
