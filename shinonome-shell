@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+project=$(realpath -- "$0")
+exec quickshell --path "${project%/*}" --no-duplicate "$@"

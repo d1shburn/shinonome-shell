@@ -1,0 +1,30 @@
+# Shinonome Shell
+
+A Quickshell desktop shell for Hyprland on Gentoo. It provides a top bar, control center, app launcher, notifications, clipboard history, capture tools and a lock screen.
+
+## Install
+
+With GURU, `hyproverlay` and `d1shburn-overlay` enabled, add these Portage exceptions for the live version. For an existing overlay configuration, set its masters to `gentoo guru hyproverlay` in `repos.conf` if it overrides the repository default.
+
+- `package.accept_keywords`: `=gui-apps/shinonome-shell-9999 **`
+- `package.license`: `gui-apps/shinonome-shell all-rights-reserved`
+
+```sh
+sudo emerge --ask =gui-apps/shinonome-shell-9999
+```
+
+Follow Portage's prompts for unstable dependencies and USE flags. On OpenRC, start Hyprland in an elogind session with D-Bus and run PipeWire, PipeWire-Pulse and WirePlumber in the user session. The connectivity controls use NetworkManager and BlueZ. External monitor brightness uses optional `ddcutil`.
+
+## Run
+
+Launch `shinonome-shell` from Hyprland or use `shinonome-shell --daemonize` in its startup command. From a source checkout, run `./shinonome-shell` with the runtime dependencies installed.
+
+Place wallpapers in the XDG Pictures directory under `Wallpapers` or set `SHINONOME_DEFAULT_WALLPAPER` to an image path. Matugen derives the accent from the selected wallpaper. Set `SHINONOME_NOTIFICATIONS=1` to enable the notification receiver when the D-Bus name is free. Screenshots and recordings go under the XDG Pictures and Videos directories. Gentoo's `system-auth` PAM policy handles unlocking.
+
+```sh
+shinonome-shell ipc call menu toggle calendar
+```
+
+The bundled Material Symbols font is licensed under Apache-2.0. See `licenses/`.
+
+No redistribution license is granted for the shell source.

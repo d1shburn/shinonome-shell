@@ -1,0 +1,15 @@
+singleton Theme 1.0 Theme.qml
+singleton Compositor 1.0 Compositor.qml
+singleton Niri 1.0 Niri.qml
+singleton Mango 1.0 Mango.qml
+singleton Hypr 1.0 Hypr.qml
+singleton SystemState 1.0 SystemState.qml
+singleton Media 1.0 Media.qml
+Spectrum 1.0 Spectrum.qml
+singleton SessionActions 1.0 SessionActions.qml
+singleton DeskControls 1.0 DeskControls.qml
+singleton Inbox 1.0 Inbox.qml
+singleton Wallpaper 1.0 Wallpaper.qml
+singleton ClipboardHistory 1.0 ClipboardHistory.qml
+singleton Screenshot 1.0 Screenshot.qml
+singleton ColorPicker 1.0 ColorPicker.qml
