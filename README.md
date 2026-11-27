@@ -4,10 +4,9 @@ A Quickshell desktop shell for Hyprland on Gentoo. It provides a top bar, contro
 
 ## Install
 
-With GURU, `hyproverlay` and `d1shburn-overlay` enabled, add these Portage exceptions for the live version. For an existing overlay configuration, set its masters to `gentoo guru hyproverlay` in `repos.conf` if it overrides the repository default.
+With GURU, `hyproverlay` and `d1shburn-overlay` enabled, add this Portage keyword exception for the live version. For an existing overlay configuration, set its masters to `gentoo guru hyproverlay` in `repos.conf` if it overrides the repository default.
 
 - `package.accept_keywords`: `=gui-apps/shinonome-shell-9999 **`
-- `package.license`: `gui-apps/shinonome-shell all-rights-reserved`
 
 ```sh
 sudo emerge --ask =gui-apps/shinonome-shell-9999
@@ -27,4 +26,4 @@ shinonome-shell ipc call menu toggle calendar
 
 The bundled Material Symbols font is licensed under Apache-2.0. See `licenses/`.
 
-No redistribution license is granted for the shell source.
+Shinonome Shell is licensed under the [MIT License](LICENSE).
