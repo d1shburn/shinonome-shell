@@ -27,6 +27,8 @@ Quickshell stores the selected wallpaper in `${XDG_DATA_HOME:-$HOME/.local/share
 shinonome-shell ipc call menu toggle calendar
 ```
 
+Open **Equalizer** in **Now Playing** to enable PipeWire processing, choose a preset or adjust the ten bands and preamp. Use **Save Custom** to keep your own curve. Settings are stored in `${XDG_CONFIG_HOME:-$HOME/.config}/shinonome-shell/equalizer.json`. Processing follows the default output through WirePlumber smart filters.
+
 The bundled Material Symbols font is licensed under Apache-2.0. See `licenses/`.
 
 Shinonome Shell is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Use outside its permitted purposes requires separate permission from d1shburn. Earlier MIT releases retain their license.

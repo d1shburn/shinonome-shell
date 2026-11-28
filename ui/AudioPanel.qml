@@ -17,7 +17,7 @@ Rectangle {
         if (!opened) selecting = ""
     }
     Component.onDestruction: if (opened) DeskControls.audioPageVisible = false
-    readonly property var audioStreams: Pipewire.nodes.values.filter(node => node.isStream && !!node.audio)
+    readonly property var audioStreams: Pipewire.nodes.values.filter(node => node.isStream && !!node.audio && !Equalizer.isFilterNode(node))
     // PipeWire media direction is relative to the application, not to the mixer.
     readonly property var streams: audioStreams.filter(node => node.properties?.["media.class"] === "Stream/Output/Audio")
     PwObjectTracker {

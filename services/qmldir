@@ -5,6 +5,7 @@ singleton Mango 1.0 Mango.qml
 singleton Hypr 1.0 Hypr.qml
 singleton SystemState 1.0 SystemState.qml
 singleton Media 1.0 Media.qml
+singleton Equalizer 1.0 Equalizer.qml
 Spectrum 1.0 Spectrum.qml
 singleton SessionActions 1.0 SessionActions.qml
 singleton DeskControls 1.0 DeskControls.qml

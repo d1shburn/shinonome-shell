@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic as Basic
 import Quickshell.Widgets
 import "../services"
 
@@ -7,10 +8,11 @@ Rectangle {
     id: root
     required property bool opened
     implicitWidth: 540
-    implicitHeight: 372
+    implicitHeight: 372 + equalizerReveal.height
     radius: 25
     color: Theme.surface
     property real position: 0
+    property bool equalizerExpanded: false
     readonly property real duration: Math.max(0, Media.duration)
     readonly property real progress: duration > 0 ? Math.max(0, Math.min(1, position / duration)) : 0
 
@@ -20,7 +22,10 @@ Rectangle {
         const seconds = Math.floor(value)
         return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
     }
-    onOpenedChanged: if (opened) updatePosition()
+    onOpenedChanged: {
+        if (opened) updatePosition()
+        else equalizerExpanded = false
+    }
     Timer { interval: 250; repeat: true; running: root.opened && !!Media.player; onTriggered: root.updatePosition() }
 
     Row {
@@ -119,6 +124,61 @@ Rectangle {
         MediaButton { symbol: "previous"; description: "Previous track"; enabled: Media.player?.canGoPrevious ?? false; onTriggered: Media.player?.previous() }
         MediaButton { symbol: Media.playing ? "pause" : "play"; description: Media.playing ? "Pause" : "Play"; primary: true; enabled: Media.player?.canTogglePlaying ?? false; onTriggered: Media.player?.togglePlaying() }
         MediaButton { symbol: "next"; description: "Next track"; enabled: Media.player?.canGoNext ?? false; onTriggered: Media.player?.next() }
+    }
+
+    Surface {
+        anchors.right: parent.right; anchors.rightMargin: 20
+        y: 316; width: 112; height: 31; radius: 10
+        color: root.equalizerExpanded ? Theme.selection : Theme.low
+        Rectangle {
+            x: 10; anchors.verticalCenter: parent.verticalCenter
+            width: 5; height: 5; radius: 2.5
+            color: Equalizer.active ? Theme.primary : Theme.muted
+            opacity: Equalizer.active ? 1 : 0.45
+            Behavior on opacity { NumberAnimation { duration: 130 } }
+        }
+        Label {
+            x: 20; anchors.verticalCenter: parent.verticalCenter
+            text: "Equalizer"; font.pixelSize: 11
+        }
+        Icon {
+            anchors.right: parent.right; anchors.rightMargin: 7
+            anchors.verticalCenter: parent.verticalCenter
+            name: "back"; size: 12; tint: Theme.muted; smoothTransform: true
+            rotation: root.equalizerExpanded ? 90 : -90
+            Behavior on rotation { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+        }
+        HitArea {
+            anchors.fill: parent
+            feedbackRadius: 10
+            description: root.equalizerExpanded ? "Collapse equalizer" : "Expand equalizer"
+            onClicked: root.equalizerExpanded = !root.equalizerExpanded
+        }
+    }
+
+    Item {
+        id: equalizerReveal
+        x: 20; y: 363; width: root.width - 40
+        height: root.equalizerExpanded ? equalizerView.implicitHeight + 5 : 0
+        opacity: root.equalizerExpanded ? 1 : 0
+        visible: height > 0
+        enabled: root.equalizerExpanded
+        Behavior on height { NumberAnimation { duration: 230; easing.type: Easing.InOutCubic } }
+        Behavior on opacity { NumberAnimation { duration: 170 } }
+        Flickable {
+            width: parent.width
+            height: Math.min(parent.height, Math.max(0, root.height - parent.y - 12))
+            contentWidth: width
+            contentHeight: equalizerView.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            clip: true
+            Basic.ScrollIndicator.vertical: Basic.ScrollIndicator {}
+            EqualizerPanel {
+                id: equalizerView
+                width: equalizerReveal.width
+                height: implicitHeight
+            }
+        }
     }
 
     component MediaButton: Rectangle {

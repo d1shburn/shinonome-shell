@@ -50,7 +50,7 @@ Singleton {
     readonly property var sink: SystemState.sink
     readonly property var source: Pipewire.defaultAudioSource
     readonly property var outputs: Pipewire.nodes.values.filter(node => node.isSink && !node.isStream &&
-        (node.type & PwNodeType.Audio) !== 0)
+        (node.type & PwNodeType.Audio) !== 0 && !Equalizer.isFilterNode(node))
     readonly property var inputs: Pipewire.nodes.values.filter(node => !node.isSink && !node.isStream &&
         (node.type & PwNodeType.Audio) !== 0 && (node.type & PwNodeType.Source) !== 0 &&
         node.properties["device.class"] !== "monitor")
