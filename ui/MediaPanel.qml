@@ -86,9 +86,12 @@ Rectangle {
             color: Theme.low
             Rectangle { x: 14; y: 18; width: 3; height: parent.height - 36; radius: 1.5; color: Theme.primary }
             Marquee {
-                x: 29; y: 16; width: parent.width - 43; height: parent.height - 32
+                x: 29; y: 12; width: parent.width - 43; height: parent.height - 24
                 artist: Media.artist; track: Media.title; playerName: Media.player?.identity ?? ""
-                fontSize: 18
+                active: root.opened
+                lyricRows: true
+                fontSize: 14
+                textColor: Theme.ink
             }
         }
     }
