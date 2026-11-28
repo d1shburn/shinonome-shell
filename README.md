@@ -21,6 +21,8 @@ Launch `shinonome-shell` from Hyprland or use `shinonome-shell --daemonize` in i
 
 Place wallpapers in the XDG Pictures directory under `Wallpapers` or set `SHINONOME_DEFAULT_WALLPAPER` to an image path. Matugen derives the accent from the selected wallpaper. Set `SHINONOME_NOTIFICATIONS=1` to enable the notification receiver when the D-Bus name is free. Screenshots and recordings go under the XDG Pictures and Videos directories. Gentoo's `system-auth` PAM policy handles unlocking.
 
+Quickshell stores the selected wallpaper in `${XDG_DATA_HOME:-$HOME/.local/share}/shinonome-shell`. State and cache use the corresponding XDG directories. To also render application themes, put a Matugen configuration in `${XDG_CONFIG_HOME:-$HOME/.config}/shinonome-shell/matugen.toml` or set `SHINONOME_MATUGEN_CONFIG`.
+
 ```sh
 shinonome-shell ipc call menu toggle calendar
 ```

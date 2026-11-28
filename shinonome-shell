@@ -1,5 +1,12 @@
 #!/bin/sh
 set -eu
 
+if [ -z "${SHINONOME_MATUGEN_CONFIG:-}" ]; then
+    config="${XDG_CONFIG_HOME:-$HOME/.config}/shinonome-shell/matugen.toml"
+    if [ -r "$config" ]; then
+        export SHINONOME_MATUGEN_CONFIG="$config"
+    fi
+fi
+
 project=$(realpath -- "$0")
 exec quickshell --path "${project%/*}" --no-duplicate "$@"

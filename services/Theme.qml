@@ -80,7 +80,8 @@ Singleton {
             root.requestedWallpaper = root.wallpaper
             const solid = /^#[0-9a-f]{6}$/i.test(root.wallpaper)
             const input = solid ? ["color", "hex", root.wallpaper] : ["image", root.wallpaper]
-            generator.exec(["matugen", "-q", "-c", Quickshell.shellPath("services/matugen.toml"),
+            const config = Quickshell.env("SHINONOME_MATUGEN_CONFIG") || Quickshell.shellPath("services/matugen.toml")
+            generator.exec(["matugen", "-q", "-c", config,
                 "--source-color-index", "0", "-t", "scheme-tonal-spot", "-m", "dark", "-j", "hex", ...input])
         }
     }

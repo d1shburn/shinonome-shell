@@ -1,3 +1,7 @@
+//@ pragma ShellId shinonome-shell
+//@ pragma DataDir $BASE/shinonome-shell
+//@ pragma StateDir $BASE/shinonome-shell
+//@ pragma CacheDir $BASE/shinonome-shell
 pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
