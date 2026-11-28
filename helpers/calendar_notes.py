@@ -24,9 +24,11 @@ class Calendar:
     def __init__(self, path):
         self.path = path
         try:
-            self.notes = json.loads(path.read_text(encoding="utf-8"))
+            stored = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            self.notes = {}
+            stored = {}
+        self.notes = stored.get("notes", stored)
+        self.delivered = stored.get("delivered", {})
         for note in self.notes.values():
             note.setdefault("due", 0)
         self.timer = 0
@@ -34,6 +36,7 @@ class Calendar:
         self.buffer = b""
         self.bus = dbus.SessionBus()
         self.bus.add_signal_receiver(self.action, "ActionInvoked", SERVICE, SERVICE, OBJECT)
+        self.bus.add_signal_receiver(self.closed, "NotificationClosed", SERVICE, SERVICE, OBJECT)
         self.bus.watch_name_owner(SERVICE, self.notification_owner_changed)
         try:
             self.system = dbus.SystemBus()
@@ -48,7 +51,7 @@ class Calendar:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False) as output:
             temporary = Path(output.name)
             try:
-                json.dump(self.notes, output, ensure_ascii=False)
+                json.dump({"notes": self.notes, "delivered": self.delivered}, output, ensure_ascii=False)
                 output.flush()
                 os.fsync(output.fileno())
                 output.close()
@@ -99,19 +102,48 @@ class Calendar:
 
     def notification_owner_changed(self, owner):
         if owner:
+            try:
+                session = self.session_id()
+                obsolete = [key for key, note in self.delivered.items()
+                            if note["notification"][:2] != [session, str(owner)]]
+                if obsolete:
+                    for key in obsolete:
+                        del self.delivered[key]
+                    self.save()
+            except (OSError, dbus.DBusException) as error:
+                emit(error=str(error))
             self.retry_at = 0
             self.schedule()
+
+    def session_id(self):
+        return str(self.bus.call_blocking("org.freedesktop.DBus", "/org/freedesktop/DBus",
+                                          "org.freedesktop.DBus", "GetId", "", (), timeout=2))
+
+    def delivered_note(self, notification):
+        try:
+            identity = [self.session_id(), str(self.bus.get_name_owner(SERVICE)), int(notification)]
+        except dbus.DBusException:
+            return None
+        return next((note for note in self.delivered.values() if note["notification"] == identity), None)
+
+    def closed(self, notification, _reason):
+        note = self.delivered_note(notification)
+        if note is not None:
+            del self.delivered[note["id"]]
+            try:
+                self.save()
+            except OSError as error:
+                emit(error=str(error))
 
     def deliver(self):
         self.timer = 0
         now = time.time()
-        for note in self.notes.values():
+        for note in list(self.notes.values()):
             if not 0 < note["due"] <= now or note["done"]:
                 continue
             try:
                 owner = self.bus.get_name_owner(SERVICE)
-                bus_id = str(self.bus.call_blocking("org.freedesktop.DBus", "/org/freedesktop/DBus",
-                                                   "org.freedesktop.DBus", "GetId", "", (), timeout=2))
+                bus_id = self.session_id()
                 due = note["due"]
                 note["due"] = 0
                 try:
@@ -126,11 +158,13 @@ class Calendar:
                          note["body"], ["open", "Open", "5", "Snooze 5 min", "15", "Snooze 15 min",
                                         "30", "Snooze 30 min", "done", "Done"],
                          {"urgency": dbus.Byte(1), "resident": dbus.Boolean(True)}, 12000), timeout=2)
-                except dbus.DBusException:
-                    note["due"] = due
-                    self.save()
+                except dbus.DBusException as error:
+                    if error.get_dbus_name() not in ("org.freedesktop.DBus.Error.NoReply", "org.freedesktop.DBus.Error.Timeout"):
+                        note["due"] = due
+                        self.save()
                     raise
                 note["notification"] = [bus_id, str(owner), int(notification)]
+                self.delivered[note["id"]] = self.notes.pop(note["id"])
                 self.save()
             except dbus.DBusException:
                 self.retry_at = now + 30
@@ -144,25 +178,29 @@ class Calendar:
         return GLib.SOURCE_REMOVE
 
     def action(self, notification, action):
-        try:
-            owner = str(self.bus.get_name_owner(SERVICE))
-            bus_id = str(self.bus.call_blocking("org.freedesktop.DBus", "/org/freedesktop/DBus",
-                                               "org.freedesktop.DBus", "GetId", "", (), timeout=2))
-        except dbus.DBusException:
-            return
-        note = next((note for note in self.notes.values()
-                     if note.get("notification") == [bus_id, owner, int(notification)]), None)
-        if not note:
+        note = self.delivered_note(notification)
+        if note is None:
             return
         if action == "open":
-            emit(open=note["id"])
+            emit(open={key: note[key] for key in ("id", "day", "title", "body")})
             return
-        elif action == "done":
-            self.change({"action": "update", "id": note["id"], "done": True})
-        elif action in ("5", "15", "30"):
-            self.change({"action": "update", "id": note["id"], "due": int(time.time()) + int(action) * 60})
-        else:
+        if action not in ("done", "5", "15", "30"):
             return
+
+        note_id = note["id"]
+        if action != "done":
+            self.notes[note_id] = {key: value for key, value in note.items() if key != "notification"}
+            self.notes[note_id]["due"] = int(time.time()) + int(action) * 60
+        del self.delivered[note_id]
+        try:
+            self.save()
+        except OSError as error:
+            self.notes.pop(note_id, None)
+            self.delivered[note_id] = note
+            emit(error=str(error))
+            return
+        self.publish()
+        self.schedule()
         try:
             self.bus.call_blocking(SERVICE, OBJECT, SERVICE, "CloseNotification", "u",
                                    (notification,), timeout=2)

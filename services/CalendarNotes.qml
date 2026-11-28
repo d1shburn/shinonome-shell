@@ -8,7 +8,7 @@ Singleton {
     property var notes: []
     property bool ready: false
     property string error: ""
-    property string requestedId: ""
+    property var requestedNote: null
     signal openRequested()
     signal created(string id)
     readonly property var days: {
@@ -43,7 +43,7 @@ Singleton {
                 }
                 if (reply.created) root.created(reply.created)
                 if (reply.open) {
-                    root.requestedId = reply.open
+                    root.requestedNote = reply.open
                     root.openRequested()
                 }
             }

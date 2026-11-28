@@ -38,18 +38,17 @@ FocusScope {
     }
 
     function openRequestedNote() {
-        if (!opened || !CalendarNotes.requestedId) return
-        const note = CalendarNotes.notes.find(entry => entry.id === CalendarNotes.requestedId)
-        if (!note) return
+        if (!opened || !CalendarNotes.requestedNote) return
+        const note = CalendarNotes.requestedNote
         const parts = note.day.split("-").map(Number)
         choose(new Date(parts[0], parts[1] - 1, parts[2], 12))
         notesOpen = true
-        CalendarNotes.requestedId = ""
-        Qt.callLater(() => notes.select(note.id))
+        CalendarNotes.requestedNote = null
+        Qt.callLater(() => notes.showReminder(note))
     }
     Connections {
         target: CalendarNotes
-        function onRequestedIdChanged() { if (CalendarNotes.requestedId) Qt.callLater(root.openRequestedNote) }
+        function onRequestedNoteChanged() { if (CalendarNotes.requestedNote) Qt.callLater(root.openRequestedNote) }
     }
 
     function monthOf(date) {
@@ -239,7 +238,11 @@ FocusScope {
                                     anchors.centerIn: parent; width: day.width; height: day.height
                                     visualFeedback: false
                                     description: root.english.toString(day.date, "dddd, dd MMMM yyyy")
-                                    onClicked: { root.choose(day.date); root.notesOpen = true }
+                                    onClicked: {
+                                        root.choose(day.date)
+                                        notes.reminder = null
+                                        root.notesOpen = true
+                                    }
                                 }
                                 Rectangle {
                                     anchors.horizontalCenter: parent.horizontalCenter

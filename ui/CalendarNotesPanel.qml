@@ -7,6 +7,7 @@ Surface {
     id: panel
     required property date day
     property string editorId: ""
+    property var reminder: null
     readonly property string dayKey: CalendarNotes.dayKey(day)
     readonly property var entries: CalendarNotes.days.get(dayKey) ?? []
     readonly property var note: entries.find(entry => entry.id === editorId)
@@ -22,7 +23,15 @@ Surface {
         autosave.stop()
         CalendarNotes.edit(editorId, {title: heading.text, body: body.text})
     }
+    function showReminder(snapshot) {
+        select("")
+        reminder = snapshot
+    }
+    function clearMissingEditor() {
+        if (!note && editorId) select("")
+    }
     function select(id) {
+        reminder = null
         if (id === editorId) return
         flush()
         editorId = id
@@ -51,6 +60,7 @@ Surface {
     }
 
     onDayKeyChanged: select("")
+    onNoteChanged: Qt.callLater(clearMissingEditor)
     Component.onDestruction: flush()
     Connections {
         target: CalendarNotes
@@ -84,10 +94,27 @@ Surface {
             }
         }
         Label {
-            visible: panel.entries.length === 0 || !!CalendarNotes.error
+            visible: (panel.entries.length === 0 && !panel.reminder) || !!CalendarNotes.error
             width: parent.width; height: 27
             text: CalendarNotes.error || "No notes for this day"
             color: Theme.muted
+        }
+        Column {
+            visible: !!panel.reminder
+            width: parent.width; spacing: 4
+            Label {
+                width: parent.width; height: 25
+                text: panel.reminder?.title || "Calendar reminder"
+                font.weight: Font.DemiBold
+            }
+            Label {
+                visible: !!text
+                width: parent.width
+                text: panel.reminder?.body ?? ""
+                wrapMode: Text.Wrap
+                maximumLineCount: 200
+                color: Theme.muted
+            }
         }
         Repeater {
             model: panel.entries
