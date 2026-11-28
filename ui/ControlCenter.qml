@@ -772,14 +772,6 @@ FocusScope {
         signal muteRequested()
         width: parent.width; height: 39
 
-        Label {
-            id: levelText
-            anchors.right: parent.right
-            width: 43; height: parent.height
-            horizontalAlignment: Text.AlignRight
-            font.pixelSize: 11; color: Theme.muted
-            text: meter.available ? root.pct(Math.min(1, Math.max(0, meter.level))) : "—"
-        }
         Button {
             anchors.verticalCenter: parent.verticalCenter
             width: 36; height: 36
@@ -797,7 +789,7 @@ FocusScope {
         }
         Basic.Slider {
             id: slider
-            x: 42; width: Math.max(0, levelText.x - x - 10); height: parent.height
+            x: 42; width: Math.max(0, parent.width - x - 9); height: parent.height
             from: 0; to: 1
             enabled: meter.available
             value: Math.min(1, Math.max(0, meter.level))
