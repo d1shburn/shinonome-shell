@@ -7,7 +7,9 @@ FocusScope {
     required property bool opened
     required property date today
     implicitWidth: 460
-    implicitHeight: 459
+    property bool notesOpen: false
+    implicitHeight: notesOpen ? 730 : 459
+    Behavior on implicitHeight { NumberAnimation { duration: 185; easing.type: Easing.OutCubic } }
     focus: true
     clip: true
 
@@ -30,6 +32,7 @@ FocusScope {
         requestedMonth = todayMonth
         displayedMonth = todayMonth
         reveal = 1
+        notesOpen = false
         viewport.contentY = 0
     }
 
@@ -70,6 +73,7 @@ FocusScope {
         case Qt.Key_Down: moveDay(7); break
         case Qt.Key_PageUp: browse(requestedMonth - 1); break
         case Qt.Key_PageDown: browse(requestedMonth + 1); break
+        case Qt.Key_Return: case Qt.Key_Enter: notesOpen = true; break
         case Qt.Key_Home: choose(today); break
         default: return
         }
@@ -217,7 +221,14 @@ FocusScope {
                                     pressOpacity: day.isToday ? 0.18 : 0.80
                                     feedbackRadius: 12
                                     description: root.english.toString(day.date, "dddd, dd MMMM yyyy")
-                                    onClicked: root.choose(day.date)
+                                    onClicked: { root.choose(day.date); root.notesOpen = true }
+                                }
+                                Rectangle {
+                                    anchors.horizontalCenter: parent.horizontalCenter
+                                    anchors.bottom: dateFill.bottom; anchors.bottomMargin: 3
+                                    width: 4; height: 4; radius: 2
+                                    color: day.isToday ? Theme.onPrimary : Theme.primary
+                                    visible: CalendarNotes.days.has(CalendarNotes.dayKey(day.date))
                                 }
                                 Label {
                                     anchors.centerIn: parent
@@ -231,6 +242,13 @@ FocusScope {
                         }
                     }
                 }
+            }
+            CalendarNotesPanel {
+                id: notes
+                width: parent.width
+                visible: root.notesOpen
+                day: root.selected
+                onVisibleChanged: if (!visible) flush()
             }
         }
     }
