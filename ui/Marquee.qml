@@ -218,10 +218,17 @@ Item {
         enabled: root.lyricRows && root.animateRows
         NumberAnimation { duration: 205; easing.type: Easing.InOutCubic }
     }
+    Label {
+        anchors.fill: parent
+        visible: root.active && root.lyricRows && root.cues.length === 0
+        text: "No lyrics available"
+        color: Theme.muted
+        font.pixelSize: root.fontSize
+    }
     Row {
         id: strip
         spacing: 24
-        visible: root.active && root.active && root.cueIndex < 0
+        visible: root.active && !root.lyricRows && root.cueIndex < 0
         readonly property bool overflows: metadataLabel.width > root.width
         readonly property real travel: metadataLabel.width + spacing
 
