@@ -333,13 +333,12 @@ ShellRoot {
                         showCard: root.activeWindow === window && !Screenshot.selecting && !Screenshot.capturing
                     readonly property bool docked: root.isDrawer(root.panel)
                     readonly property bool screenshotMode: root.panel === "screenshot"
-                    readonly property bool centeredCapture: screenshotMode && !Screenshot.previewPath
                     anchorRight: docked ? (width + cardWidth) / 2 : window.margins.left + (root.panel === "calendar"
                         ? bar.clockCenter + cardWidth / 2 : root.panel === "resources"
                             ? bar.resourcesCenter + cardWidth / 2 : root.panel === "audio"
                                 ? bar.audioCenter + cardWidth / 2 : root.panel === "media"
                                     ? bar.mediaCenter + cardWidth / 2 : bar.width - bar.inset)
-                    anchorBottom: centeredCapture ? (height - cardHeight) / 2 : docked
+                    anchorBottom: docked
                         ? height - (screenshotMode ? screenshotPanel.implicitHeight : drawer.implicitHeight) - 14
                         : window.margins.top + bar.height + (root.panel === "calendar" ? 8 : 10)
                     cardWidth: screenshotMode ? screenshotPanel.implicitWidth : docked ? drawer.implicitWidth : root.panel === "calendar" ? calendar.implicitWidth : root.panel === "resources" ? resources.implicitWidth
@@ -351,7 +350,7 @@ ShellRoot {
                             : root.panel === "audio" ? audioPanel.implicitHeight
                             : root.panel === "media" ? mediaPanel.implicitHeight : height,
                             Math.max(0, height - anchorBottom - 15))
-                    cardOrigin: centeredCapture ? Item.Center : docked ? Item.Bottom : root.panel === "calendar" ? Item.Top : Item.TopRight
+                    cardOrigin: docked ? Item.Bottom : root.panel === "calendar" ? Item.Top : Item.TopRight
                     onDismissRequested: root.dismiss()
 
                     QuickDrawer {

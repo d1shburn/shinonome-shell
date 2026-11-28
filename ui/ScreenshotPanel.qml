@@ -73,14 +73,8 @@ FocusScope {
         clip: true
 
         Label {
-            x: 17; y: 11; width: parent.width - 74; height: 33
+            x: 17; y: 11; width: parent.width - 34; height: 33
             text: "Capture"; font.pixelSize: 18; font.weight: Font.DemiBold
-        }
-        ActionButton {
-            anchors.right: parent.right; anchors.rightMargin: 14
-            y: 12; width: 35; height: 30; radius: 9
-            symbol: "close"; title: "Close capture menu"; iconOnly: true
-            onClicked: root.dismissRequested()
         }
 
         Row {
@@ -240,9 +234,19 @@ FocusScope {
                 x: 7; y: 7; width: 37; height: 37; radius: 11
                 color: choice.emphasized ? Theme.selection : Theme.raised
                 Icon {
-                    anchors.centerIn: parent
+                    id: glyph
+                    x: (parent.width - width + glyphMetrics.advanceWidth - glyphMetrics.tightBoundingRect.width) / 2
+                        - glyphMetrics.tightBoundingRect.x
+                    y: parent.height / 2 - baselineOffset
+                        - glyphMetrics.tightBoundingRect.y - glyphMetrics.tightBoundingRect.height / 2
                     name: choice.symbol; size: choice.symbol === "recording" ? 15 : 21
                     tint: Theme.primary
+                }
+                TextMetrics {
+                    id: glyphMetrics
+                    font: glyph.font
+                    renderType: glyph.renderType
+                    text: glyph.text
                 }
             }
             Label {
@@ -258,18 +262,17 @@ FocusScope {
 
     component ActionButton: CaptureButton {
         id: action
-        property bool iconOnly: false
         height: 48
         contentItem: Item {
             Icon {
-                x: action.iconOnly ? (parent.width - width) / 2 : 3
+                x: 3
                 anchors.verticalCenter: parent.verticalCenter
                 name: action.symbol; size: 15
                 tint: action.primary ? Theme.onPrimary : Theme.ink
             }
             Label {
                 x: 26; width: parent.width - x - 2; height: parent.height
-                visible: !action.iconOnly; text: action.title
+                text: action.title
                 font.pixelSize: 12; font.weight: Font.DemiBold
                 color: action.primary ? Theme.onPrimary : Theme.ink
             }
