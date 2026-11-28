@@ -300,7 +300,6 @@ Singleton {
     Timer {
         interval: 3200
         repeat: true
-        triggeredOnStart: true
         running: root.opened && root.light?.kind === "ddc"
         onTriggered: {
             if (brightness.running || brightnessDelay.running) return

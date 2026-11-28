@@ -329,20 +329,13 @@ FocusScope {
                 text: "No notifications"; font.pixelSize: 16; color: Theme.muted
             }
         }
-        Flickable {
+        NotificationFeed {
             id: inboxViewport
             anchors { top: notificationTools.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
             anchors.margins: 8
             anchors.topMargin: 2
-            contentWidth: width
-            contentHeight: inboxFeed.height
-            boundsBehavior: Flickable.StopAtBounds
-            flickableDirection: Flickable.VerticalFlick
-            clip: true
             activeFocusOnTab: true
             visible: !!Inbox.entries.length
-            Basic.ScrollBar.vertical: Basic.ScrollBar { policy: Basic.ScrollBar.AsNeeded }
-            NotificationFeed { id: inboxFeed; width: inboxViewport.width - 5 }
         }
         Row {
             id: notificationTools
@@ -842,15 +835,24 @@ FocusScope {
         Accessible.role: Accessible.AlertMessage
     }
 
-    component NotificationFeed: Column {
+    component NotificationFeed: ListView {
         id: feed
         readonly property var notices: Inbox.entries
-        width: parent.width
+        readonly property var expandedIds: new Set()
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        cacheBuffer: 0
+        Basic.ScrollBar.vertical: Basic.ScrollBar { policy: Basic.ScrollBar.AsNeeded }
         ListModel { id: noticeItems }
         function reconcile() {
             const ids = notices.map(entry => entry.id)
-            for (let i = noticeItems.count - 1; i >= 0; i--)
-                if (!ids.includes(noticeItems.get(i).entryId)) noticeItems.remove(i)
+            for (let i = noticeItems.count - 1; i >= 0; i--) {
+                const id = noticeItems.get(i).entryId
+                if (!ids.includes(id)) {
+                    expandedIds.delete(id)
+                    noticeItems.remove(i)
+                }
+            }
             for (let i = 0; i < ids.length; i++) {
                 let found = i
                 while (found < noticeItems.count && noticeItems.get(found).entryId !== ids[i]) found++
@@ -860,29 +862,33 @@ FocusScope {
         }
         onNoticesChanged: reconcile()
         Component.onCompleted: reconcile()
-        Repeater {
-            model: noticeItems
-            Item {
-                id: notice
-                required property int entryId
-                readonly property var modelData: feed.notices.find(entry => entry.id === entryId) ?? ({})
-                property bool appeared: false
-                readonly property bool removing: Inbox.removingIds.includes(entryId)
-                width: feed.width
-                height: removing || !appeared ? 0 : heading.height + 7
-                opacity: removing || !appeared ? 0 : 1
-                Component.onCompleted: Qt.callLater(() => { if (notice) notice.appeared = true })
-                clip: true
-                Behavior on height { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
-                Behavior on opacity { NumberAnimation { duration: 115 } }
-                NotificationCard {
-                    id: heading
-                    width: parent.width; height: implicitHeight
-                    entry: notice.modelData
-                    enabled: !notice.removing
-                    onDismissed: Inbox.dismiss(notice.modelData)
+        model: noticeItems
+        delegate: Item {
+            id: notice
+            required property int entryId
+            readonly property var modelData: feed.notices.find(entry => entry.id === entryId) ?? ({})
+            property bool appeared: false
+            readonly property bool removing: Inbox.removingIds.includes(entryId)
+            width: feed.width - 5
+            height: removing ? 0 : heading.height + 7
+            opacity: removing || !appeared ? 0 : 1
+            Component.onCompleted: {
+                heading.expanded = feed.expandedIds.has(entryId)
+                Qt.callLater(() => { if (notice) notice.appeared = true })
+            }
+            clip: true
+            Behavior on height { NumberAnimation { duration: 165; easing.type: Easing.OutCubic } }
+            Behavior on opacity { NumberAnimation { duration: 115 } }
+            NotificationCard {
+                id: heading
+                width: parent.width; height: implicitHeight
+                entry: notice.modelData
+                enabled: !notice.removing
+                onExpandedChanged: {
+                    if (expanded) feed.expandedIds.add(notice.entryId)
+                    else feed.expandedIds.delete(notice.entryId)
                 }
-
+                onDismissed: Inbox.dismiss(notice.modelData)
             }
         }
     }

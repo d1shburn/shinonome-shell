@@ -94,6 +94,16 @@ Singleton {
         }
     }
 
+    readonly property var papirusPaths: new Map()
+    function papirusIcon(name) {
+        if (!papirusPaths.has(name)) {
+            if (papirusPaths.size >= 128) papirusPaths.delete(papirusPaths.keys().next().value)
+            papirusPaths.set(name, String(StandardPaths.locate(StandardPaths.GenericDataLocation,
+                "icons/Papirus/48x48/apps/" + name + ".svg")))
+        }
+        return papirusPaths.get(name)
+    }
+
     function plainBody(value) {
         return (value ?? "").replace(/<br\s*\/?\s*>/gi, "\n").replace(/<[^>]+>/g, "")
             .replace(/&(?:amp|lt|gt|quot|apos);/g, token =>

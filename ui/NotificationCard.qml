@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
-import QtCore
 import Quickshell
 import Quickshell.Services.Notifications
 import "../services"
@@ -77,8 +76,8 @@ Rectangle {
         const candidates = [desktop?.icon, entry?.appIcon, desktopId, app.toLowerCase(), entry?.image]
         for (const icon of candidates) {
             if (!icon || !/^[\w.-]+$/.test(icon)) continue
-            const path = StandardPaths.locate(StandardPaths.GenericDataLocation, "icons/Papirus/48x48/apps/" + icon + ".svg")
-            if (String(path)) return String(path)
+            const path = Inbox.papirusIcon(icon)
+            if (path) return path
         }
         for (const icon of candidates) {
             if (!icon) continue
@@ -154,27 +153,33 @@ Rectangle {
             maximumLineCount: card.banner ? 2 : 1
         }
         Item {
+            id: actionArea
             width: content.width
-            height: card.expanded && card.actions.length ? buttons.implicitHeight + 7 : 0
+            height: card.expanded && card.actions.length ? actionLoader.implicitHeight + 7 : 0
             clip: true
             enabled: card.expanded
             Behavior on height { NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
-            Flow {
-                id: buttons
-                y: 7; width: parent.width; spacing: 6
-                Repeater {
-                    model: card.actions
-                    Basic.Button {
-                        id: action
-                        required property var modelData
-                        text: modelData.text || "Open"
-                        width: Math.min(buttons.width, implicitWidth)
-                        implicitHeight: 30
-                        onClicked: modelData.invoke()
-                        contentItem: Label { text: action.text; font.pixelSize: 12; color: Theme.ink }
-                        background: Surface {
-                            radius: 9
-                            color: action.down ? Theme.selection : action.hovered || action.activeFocus ? Theme.hover : Theme.raised
+            Loader {
+                id: actionLoader
+                y: 7; width: parent.width
+                active: card.expanded || actionArea.height > 0
+                sourceComponent: Flow {
+                    id: buttons
+                    spacing: 6
+                    Repeater {
+                        model: card.actions
+                        Basic.Button {
+                            id: action
+                            required property var modelData
+                            text: modelData.text || "Open"
+                            width: Math.min(buttons.width, implicitWidth)
+                            implicitHeight: 30
+                            onClicked: modelData.invoke()
+                            contentItem: Label { text: action.text; font.pixelSize: 12; color: Theme.ink }
+                            background: Surface {
+                                radius: 9
+                                color: action.down ? Theme.selection : action.hovered || action.activeFocus ? Theme.hover : Theme.raised
+                            }
                         }
                     }
                 }
@@ -182,10 +187,12 @@ Rectangle {
         }
     }
 
-    TimeoutOutline {
+    Loader {
         anchors.fill: parent
-        visible: card.banner && (card.entry?.duration ?? 0) > 0
-        progress: card.timeRemaining
-        cornerRadius: card.radius
+        active: card.banner && (card.entry?.duration ?? 0) > 0
+        sourceComponent: TimeoutOutline {
+            progress: card.timeRemaining
+            cornerRadius: card.radius
+        }
     }
 }
