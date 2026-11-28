@@ -98,7 +98,8 @@ FocusScope {
             CaptureChoice {
                 id: recordingChoice
                 width: screenshotChoice.width
-                symbol: Screenshot.recording ? "recording" : "video"
+                symbol: Screenshot.recording ? "stop" : "video"
+                activeRecording: Screenshot.recording
                 title: Screenshot.recording ? "Stop recording" : "Screen Recording"
                 subtitle: Screenshot.recording ? root.elapsed() + " elapsed"
                     : Screenshot.launchingRecording ? "Starting…" : "Record this display"
@@ -239,19 +240,20 @@ FocusScope {
     component CaptureChoice: CaptureButton {
         id: choice
         required property string subtitle
+        property bool activeRecording: false
         height: 108; radius: 17
         contentItem: Item {
             Surface {
                 x: 7; y: 7; width: 37; height: 37; radius: 11
-                color: choice.emphasized ? Theme.selection : Theme.raised
+                color: choice.activeRecording ? Theme.primary : choice.emphasized ? Theme.selection : Theme.raised
                 Icon {
                     id: glyph
                     x: (parent.width - width + glyphMetrics.advanceWidth - glyphMetrics.tightBoundingRect.width) / 2
                         - glyphMetrics.tightBoundingRect.x
                     y: parent.height / 2 - baselineOffset
                         - glyphMetrics.tightBoundingRect.y - glyphMetrics.tightBoundingRect.height / 2
-                    name: choice.symbol; size: choice.symbol === "recording" ? 15 : 21
-                    tint: Theme.primary
+                    name: choice.symbol; size: choice.activeRecording ? 17 : 21
+                    tint: choice.activeRecording ? Theme.onPrimary : Theme.primary
                 }
                 TextMetrics {
                     id: glyphMetrics
