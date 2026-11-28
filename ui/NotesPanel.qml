@@ -12,8 +12,10 @@ FocusScope {
     property int expectedOpen: 0
     property bool loading: false
     property bool dirty: false
+    property bool confirming: false
     property bool choosingLink: false
     property string statusText: ""
+    property bool currentPinned: false
     property double currentModified: 0
     readonly property color selectionFill: Theme.mix(Theme.surface, Theme.primary, 0.28)
     readonly property bool narrow: width < 570
@@ -25,7 +27,7 @@ FocusScope {
     onOpenedChanged: if (opened) refresh(); else save()
     Component.onDestruction: save()
 
-    function refresh() { expectedList = NotesStore.request("list", {}) }
+    function refresh() { expectedList = NotesStore.request("list", {query: search.text}) }
     function save() {
         if (!dirty || !currentId) return
         autosave.stop()
@@ -52,7 +54,9 @@ FocusScope {
         title.text = note?.title ?? ""
         editor.text = note?.html ?? ""
         editor.transactions = []
+        currentPinned = note?.pinned ?? false
         currentModified = note?.modified ?? 0
+        confirming = false
         choosingLink = false
         statusText = note ? "Saved" : ""
         dirty = false
@@ -61,6 +65,12 @@ FocusScope {
     function createNote() {
         save()
         expectedOpen = NotesStore.request("create")
+    }
+    function removeNote() {
+        if (!confirming) { confirming = true; return }
+        autosave.stop()
+        NotesStore.request("delete", {id: currentId})
+        load(null)
     }
 
     Connections {
@@ -72,7 +82,7 @@ FocusScope {
                 if (result.action === "save" && root.currentId) root.dirty = true
             } else if (result.items && result.sequence === root.expectedList) {
                 root.items = result.items
-                if (!root.currentId && !root.expectedOpen && root.items.length)
+                if (!root.currentId && !root.expectedOpen && !search.text && root.items.length)
                     root.openNote(root.items[0].id)
             } else if (result.created || result.note) {
                 if (result.sequence !== root.expectedOpen) return
@@ -80,11 +90,13 @@ FocusScope {
                 root.save()
                 root.load(result.created || result.note)
                 if (result.created) {
+                    search.clear()
                     title.forceActiveFocus()
                     root.refresh()
                 }
-            } else if (result.saved) {
+            } else if (result.saved || result.deleted) {
                 if (result.saved === root.currentId) {
+                    root.currentPinned = result.pinned
                     root.currentModified = result.modified
                     if (!root.dirty) root.statusText = "Saved"
                 }
@@ -93,6 +105,7 @@ FocusScope {
         }
     }
     Timer { id: autosave; interval: 320; onTriggered: root.save() }
+    Timer { id: searchDelay; interval: 170; onTriggered: root.refresh() }
     Shortcut { sequence: "Ctrl+S"; enabled: root.opened && !!root.currentId; onActivated: root.save() }
 
     function escapeHtml(value) {
@@ -176,8 +189,14 @@ FocusScope {
             glyph: "note_add"; text: "New note"
             onClicked: root.createNote()
         }
+        Field {
+            id: search
+            x: 9; y: 55; width: parent.width - 18; height: 34
+            placeholderText: "Search notes"
+            onTextChanged: searchDelay.restart()
+        }
         ListView {
-            x: 7; y: 55; width: parent.width - 14; height: parent.height - y - 6
+            x: 7; y: 99; width: parent.width - 14; height: parent.height - y - 6
             model: root.items
             spacing: 4
             clip: true
@@ -217,7 +236,7 @@ FocusScope {
             Label {
                 anchors.centerIn: parent
                 visible: !parent.count
-                text: "No notes yet"
+                text: search.text ? "No matching notes" : "No notes yet"
                 color: Theme.muted; font.pixelSize: 11
             }
         }
@@ -252,12 +271,25 @@ FocusScope {
                 width: parent.width; height: 39; spacing: 4
                 Field {
                     id: title
-                    width: Math.max(0, editorHeader.width - 36); height: parent.height
+                    width: Math.max(0, editorHeader.width - 112); height: parent.height
                     placeholderText: "Untitled note"
                     font.pixelSize: 19; font.weight: Font.DemiBold
                     onTextEdited: root.changed()
                 }
+                ToolButton {
+                    glyph: "keep"; text: root.currentPinned ? "Unpin" : "Pin"
+                    selected: root.currentPinned
+                    onClicked: NotesStore.request("pin", {id: root.currentId, pinned: !root.currentPinned})
+                }
                 ToolButton { glyph: "save"; text: "Save"; onClicked: root.save() }
+                ToolButton { glyph: "delete"; text: "Delete"; onClicked: root.removeNote() }
+            }
+            Row {
+                id: confirmRow
+                visible: root.confirming; width: parent.width; height: 31; spacing: 5
+                Label { width: parent.width - 145; height: parent.height; text: "Delete this note?" }
+                CommandButton { text: "Cancel"; onClicked: root.confirming = false }
+                CommandButton { text: "Delete"; onClicked: root.removeNote() }
             }
             Flow {
                 id: toolbar
@@ -308,6 +340,7 @@ FocusScope {
                 id: writing
                 width: parent.width
                 height: Math.max(44, workspace.height - editorHeader.height - toolbar.height
+                    - (confirmRow.visible ? confirmRow.height + workspace.spacing : 0)
                     - (linkRow.visible ? linkRow.height + workspace.spacing : 0) - 47)
                 clip: true
                 contentWidth: availableWidth
