@@ -192,7 +192,21 @@ FocusScope {
                 color: Theme.mix(Theme.surface, Theme.primary, 0.16)
                 opacity: portraitHit.pressed ? 0.82 : portraitHit.hovered || root.avatarPickerOpen ? 0.67 : 0
                 Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
-                Icon { anchors.centerIn: parent; name: "edit"; size: 20; tint: Theme.ink }
+                Icon {
+                    id: editIcon
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: (editMetrics.advanceWidth - editMetrics.tightBoundingRect.width) / 2
+                        - editMetrics.tightBoundingRect.x
+                    anchors.verticalCenterOffset: height / 2 - baselineOffset
+                        - editMetrics.tightBoundingRect.y - editMetrics.tightBoundingRect.height / 2
+                    name: "edit"; size: 20; tint: Theme.ink
+                }
+                TextMetrics {
+                    id: editMetrics
+                    font: editIcon.font
+                    renderType: editIcon.renderType
+                    text: editIcon.text
+                }
             }
             HitArea {
                 id: portraitHit; anchors.fill: parent; feedbackRadius: portrait.radius
