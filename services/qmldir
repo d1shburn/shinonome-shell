@@ -15,3 +15,4 @@ singleton ClipboardHistory 1.0 ClipboardHistory.qml
 singleton Screenshot 1.0 Screenshot.qml
 singleton ColorPicker 1.0 ColorPicker.qml
 singleton CalendarNotes 1.0 CalendarNotes.qml
+singleton NotesStore 1.0 NotesStore.qml
