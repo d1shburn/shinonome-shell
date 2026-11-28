@@ -370,6 +370,7 @@ ShellRoot {
                         enabled: visible
                         outputName: window.modelData?.name ?? ""
                         opened: visible && overlay.open && overlay.showCard
+                        previewHeightLimit: Math.max(1, Math.min(420, overlay.height - 170))
                         onDismissRequested: {
                             Screenshot.reset()
                             root.dismiss()

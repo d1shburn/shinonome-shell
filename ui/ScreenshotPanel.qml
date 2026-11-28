@@ -7,10 +7,14 @@ FocusScope {
     id: root
     required property string outputName
     required property bool opened
+    required property real previewHeightLimit
     signal dismissRequested()
     property bool audioOptions: false
-    implicitWidth: 452
-    implicitHeight: Screenshot.previewPath ? 306 : Screenshot.message ? 100 : audioOptions ? 252 : 176
+    readonly property real previewAspect: previewImage.status === Image.Ready && previewImage.implicitHeight > 0
+        ? previewImage.implicitWidth / previewImage.implicitHeight : 16 / 9
+    implicitWidth: Screenshot.previewPath ? Math.min(452, Math.max(128, previewHeightLimit * previewAspect + 28)) : 452
+    implicitHeight: Screenshot.previewPath ? previewFrame.height + actions.height + 40
+        : Screenshot.message ? 100 : audioOptions ? 252 : 176
     focus: visible
     Behavior on implicitHeight { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
     onVisibleChanged: if (!visible) audioOptions = false
@@ -153,36 +157,43 @@ FocusScope {
     }
 
     ClippingRectangle {
-        x: 14; y: 14; width: parent.width - 28; height: 218; radius: 17
+        id: previewFrame
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: 14
+        width: Math.min(Math.max(1, parent.width - 28), root.previewHeightLimit * root.previewAspect)
+        height: width / root.previewAspect
+        radius: Math.min(17, width / 2, height / 2)
         visible: !!Screenshot.previewPath
         color: Theme.low
-        ClippingRectangle {
-            anchors.fill: parent; anchors.margins: 4; radius: 14
-            color: Theme.low
-            Image {
-                anchors.fill: parent
-                source: Screenshot.previewPath ? "file://" + Screenshot.previewPath : ""
-                fillMode: Image.PreserveAspectFit
-                asynchronous: true; cache: false
-            }
+        Image {
+            id: previewImage
+            anchors.fill: parent
+            source: Screenshot.previewPath ? "file://" + Screenshot.previewPath : ""
+            sourceSize: Qt.size(848, 840)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true; cache: false
         }
     }
 
-    Row {
+    Flow {
         id: actions
-        x: 14; y: 244; width: parent.width - 28; height: 48; spacing: 8
+        readonly property bool stacked: width < 170
+        x: 14; y: previewFrame.y + previewFrame.height + 12
+        width: parent.width - 28; height: stacked ? 104 : 48; spacing: 8
         visible: !!Screenshot.previewPath
         ActionButton {
             id: copyButton
-            width: (actions.width - actions.spacing) / 2
+            width: actions.stacked ? actions.width : (actions.width - actions.spacing) / 2
             symbol: "content_copy"; title: "Copy"; primary: true
             KeyNavigation.right: saveButton
+            KeyNavigation.down: actions.stacked ? saveButton : null
             onClicked: Screenshot.copy()
         }
         ActionButton {
             id: saveButton
             width: copyButton.width; symbol: "save"; title: "Save"
             KeyNavigation.left: copyButton
+            KeyNavigation.up: actions.stacked ? copyButton : null
             onClicked: Screenshot.save()
         }
     }
