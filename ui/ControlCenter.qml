@@ -164,7 +164,7 @@ FocusScope {
     Item {
         id: masthead
         x: root.gutter; y: 18
-        width: parent.width - 2 * x; height: 108
+        width: parent.width - 2 * x; height: 101
 
         Rectangle {
             id: portrait
@@ -201,18 +201,18 @@ FocusScope {
             }
         }
         Label {
-            x: 64; y: 0; width: parent.width - x; height: 29
+            x: 62; y: 1; width: parent.width - x; height: 28
             text: root.profile.name || root.profile.user || "Session"
             font.pixelSize: 22; font.weight: Font.DemiBold
         }
         Label {
-            x: 64; y: 29; width: parent.width - x; height: 22
+            x: 62; y: 28; width: parent.width - x; height: 21
             text: root.profile.distro || "Linux"
-            font.pixelSize: 14; color: Theme.muted
+            font.pixelSize: 13; color: Theme.muted
         }
         Row {
             id: sessionTools
-            y: 70; width: parent.width; spacing: 7
+            y: 63; width: parent.width; spacing: 6
             opacity: root.pendingAction ? 0 : 1
             visible: opacity > 0
             enabled: !root.pendingAction
@@ -223,14 +223,14 @@ FocusScope {
                     required property var modelData
                     title: modelData.title; symbol: modelData.icon
                     textVisible: false; width: Math.floor((sessionTools.width - 4 * sessionTools.spacing) / 5)
-                    height: 38; iconSize: 22
+                    height: 37; iconSize: 20
                     enabled: !SessionActions.busy
                     onTriggered: root.activateSession(modelData)
                 }
             }
         }
         Item {
-            y: 66; width: parent.width; height: 46
+            y: 59; width: parent.width; height: 44
             opacity: root.pendingAction ? 1 : 0
             visible: opacity > 0
             enabled: !!root.pendingAction
@@ -257,17 +257,21 @@ FocusScope {
         width: parent.width - 2 * x
         spacing: 11
 
-        Column {
-            width: parent.width
-            Meter {
-                symbol: "brightness"; title: "Brightness"; canMute: false
-                available: !!DeskControls.light && DeskControls.lightValue >= 0
-                visible: available
-                height: visible ? 44 : 0
-                level: DeskControls.light ? Math.max(0, DeskControls.lightValue) / DeskControls.light.max : 0
-                onMoved: value => DeskControls.setBrightness(value)
+        Surface {
+            width: parent.width; height: levels.implicitHeight + 8
+            color: Theme.low; radius: 15
+            Column {
+                id: levels
+                x: 8; y: 4; width: parent.width - 16
+                Meter {
+                    symbol: "brightness"; title: "Brightness"; canMute: false
+                    available: !!DeskControls.light && DeskControls.lightValue >= 0
+                    visible: available
+                    level: DeskControls.light ? Math.max(0, DeskControls.lightValue) / DeskControls.light.max : 0
+                    onMoved: value => DeskControls.setBrightness(value)
+                }
+                OutputMeter {}
             }
-            OutputMeter {}
         }
         Row {
             id: radioButtons
@@ -311,7 +315,7 @@ FocusScope {
         id: notifications
         x: root.gutter; y: controls.y + controls.height + 13
         width: parent.width - 2 * x; height: Math.max(0, parent.height - y - root.gutter)
-        color: Theme.low; radius: 18
+        color: Theme.low; radius: 15
         Column {
             anchors.centerIn: parent; width: parent.width; spacing: 10
             visible: !Inbox.entries.length
@@ -578,7 +582,7 @@ FocusScope {
         required property bool expanded
         signal disclosureRequested()
 
-        height: 55; radius: 15
+        height: 54; radius: 15
         color: expanded ? Theme.selection : Theme.low
         Behavior on color { ColorAnimation { duration: 140 } }
         activeFocusOnTab: true
@@ -590,19 +594,24 @@ FocusScope {
             feedbackRadius: radioHeader.radius
             onClicked: radioHeader.disclosureRequested()
         }
-        Icon {
-            x: 12; anchors.verticalCenter: parent.verticalCenter
-            name: radioHeader.symbol; size: 23
-            tint: radioHeader.on || radioHeader.activeFocus ? Theme.primary : Theme.muted
+        Surface {
+            x: 9; width: 34; height: 34; radius: 10
+            anchors.verticalCenter: parent.verticalCenter
+            color: radioHeader.on ? Theme.selection : Theme.raised
+            Icon {
+                anchors.centerIn: parent
+                name: radioHeader.symbol; size: 20
+                tint: radioHeader.on || radioHeader.activeFocus ? Theme.primary : Theme.muted
+            }
         }
         Label {
-            x: 43; y: radioHeader.detail ? 7 : (parent.height - height) / 2
+            x: 52; y: radioHeader.detail ? 7 : (parent.height - height) / 2
             height: 22; width: Math.max(0, indicator.x - x - 4)
-            text: radioHeader.title; font.pixelSize: 17; font.weight: Font.Medium
+            text: radioHeader.title; font.pixelSize: 15; font.weight: Font.DemiBold
         }
         Label {
-            x: 43; y: 29; height: 18; width: Math.max(0, indicator.x - x - 4)
-            text: radioHeader.detail; font.pixelSize: 13; color: Theme.muted
+            x: 52; y: 28; height: 18; width: Math.max(0, indicator.x - x - 4)
+            text: radioHeader.detail; font.pixelSize: 11; color: Theme.muted
             visible: !!text
         }
         Icon {
@@ -761,8 +770,16 @@ FocusScope {
         property bool available: true
         signal moved(real value)
         signal muteRequested()
-        width: parent.width; height: 44
+        width: parent.width; height: 39
 
+        Label {
+            id: levelText
+            anchors.right: parent.right
+            width: 43; height: parent.height
+            horizontalAlignment: Text.AlignRight
+            font.pixelSize: 11; color: Theme.muted
+            text: meter.available ? root.pct(Math.min(1, Math.max(0, meter.level))) : "—"
+        }
         Button {
             anchors.verticalCenter: parent.verticalCenter
             width: 36; height: 36
@@ -780,7 +797,7 @@ FocusScope {
         }
         Basic.Slider {
             id: slider
-            x: 44; width: parent.width - x - 8; height: parent.height
+            x: 42; width: Math.max(0, levelText.x - x - 10); height: parent.height
             from: 0; to: 1
             enabled: meter.available
             value: Math.min(1, Math.max(0, meter.level))
