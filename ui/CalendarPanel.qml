@@ -225,7 +225,9 @@ FocusScope {
                                     id: dateFill
                                     anchors.centerIn: parent
                                     width: Math.min(41, day.width - 2); height: 35; radius: 12
-                                    color: day.isToday ? Theme.primary : day.isSelected ? Theme.selection : "transparent"
+                                    color: day.isToday ? Theme.primary : day.isSelected ? Theme.selection
+                                        : pointer.pressed ? Theme.hover
+                                        : pointer.hovered ? Theme.mix(Theme.surface, Theme.hover, 0.55) : "transparent"
                                     border.width: day.isSelected && !day.isToday ? 1 : 0
                                     border.color: Theme.primary
                                     scale: pointer.pressed ? 0.92 : 1
@@ -235,10 +237,7 @@ FocusScope {
                                 HitArea {
                                     id: pointer
                                     anchors.centerIn: parent; width: day.width; height: day.height
-                                    circle: Math.min(dateFill.height, dateFill.width); feedbackColor: day.isToday ? Theme.onPrimary : Theme.hover
-                                    hoverOpacity: day.isToday ? 0.10 : 0.63
-                                    pressOpacity: day.isToday ? 0.18 : 0.80
-                                    feedbackRadius: 12
+                                    visualFeedback: false
                                     description: root.english.toString(day.date, "dddd, dd MMMM yyyy")
                                     onClicked: { root.choose(day.date); root.notesOpen = true }
                                 }

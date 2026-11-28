@@ -12,6 +12,7 @@ Surface {
     readonly property var note: entries.find(entry => entry.id === editorId)
     property bool loading: false
     property string reminderError: ""
+    readonly property color selectionFill: Theme.mix(Theme.surface, Theme.primary, 0.28)
     height: content.height + 24
     color: Theme.low
     radius: 16
@@ -118,6 +119,8 @@ Surface {
                     font.family: Theme.family
                     font.pixelSize: 13
                     color: Theme.ink
+                    selectionColor: panel.selectionFill
+                    selectedTextColor: Theme.ink
                     placeholderTextColor: Theme.muted
                     placeholderText: "Write a note…"
                     wrapMode: TextEdit.Wrap
@@ -196,6 +199,8 @@ Surface {
         font.family: Theme.family
         font.pixelSize: 12
         color: Theme.ink
+        selectionColor: panel.selectionFill
+        selectedTextColor: Theme.ink
         placeholderTextColor: Theme.muted
         selectByMouse: true
         background: Surface {
