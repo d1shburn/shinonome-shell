@@ -159,24 +159,32 @@ Rectangle {
     Item {
         id: equalizerReveal
         x: 20; y: 363; width: root.width - 40
-        height: root.equalizerExpanded ? equalizerView.implicitHeight + 5 : 0
+        height: root.equalizerExpanded ? equalizerScroll.contentHeight + 5 : 0
         opacity: root.equalizerExpanded ? 1 : 0
         visible: height > 0
         enabled: root.equalizerExpanded
         Behavior on height { NumberAnimation { duration: 230; easing.type: Easing.InOutCubic } }
         Behavior on opacity { NumberAnimation { duration: 170 } }
         Flickable {
+            id: equalizerScroll
             width: parent.width
             height: Math.min(parent.height, Math.max(0, root.height - parent.y - 12))
             contentWidth: width
-            contentHeight: equalizerView.implicitHeight
+            contentHeight: equalizerView.status === Loader.Ready ? equalizerView.implicitHeight : 40
             boundsBehavior: Flickable.StopAtBounds
             clip: true
             Basic.ScrollIndicator.vertical: Basic.ScrollIndicator {}
-            EqualizerPanel {
+            Loader {
                 id: equalizerView
                 width: equalizerReveal.width
-                height: implicitHeight
+                active: root.equalizerExpanded || equalizerReveal.height > 0
+                source: "EqualizerPanel.qml"
+            }
+            Label {
+                x: 12; width: parent.width - 24; height: 40
+                visible: equalizerView.status === Loader.Error
+                text: "Equalizer controls are unavailable"
+                color: Theme.muted
             }
         }
     }
