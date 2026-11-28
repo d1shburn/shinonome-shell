@@ -109,7 +109,7 @@ Singleton {
                     "sounds/freedesktop/stereo/message.oga").toString().replace(/^file:\/\//, ""))])
         const next = {
             id: notice.id, appName: notice.appName, summary: notice.summary, body: notice.body,
-            appIcon: notice.appIcon, image: notice.image,
+            desktopEntry: notice.desktopEntry, appIcon: notice.appIcon, image: notice.image,
             urgency: notice.urgency,
             duration: notice.expireTimeout > 0 ? Math.max(1500, Math.min(15000, notice.expireTimeout * 1000))
                 : notice.urgency === NotificationUrgency.Critical ? 8500 : 5200

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtCore
 import Quickshell
 import Quickshell.Services.Notifications
 import "../services"
@@ -25,11 +26,25 @@ Rectangle {
     }
     readonly property string artwork: {
         if (interfaceIcon) return ""
-        const value = entry?.image || entry?.appIcon || ""
-        if (!value) return ""
-        if (value.startsWith("/")) return "file://" + value
-        if (value.startsWith("image://") || value.startsWith("file://") || value.startsWith("qrc:")) return value
-        return value.includes(":") ? "" : Quickshell.iconPath(value, true)
+        const desktopId = (entry?.desktopEntry || "").replace(/\.desktop$/, "")
+        const app = entry?.appName || ""
+        const desktop = DesktopEntries.byId(desktopId) ?? DesktopEntries.heuristicLookup(app)
+        const candidates = [desktop?.icon, entry?.appIcon, desktopId, app.toLowerCase(), entry?.image]
+        for (const icon of candidates) {
+            if (!icon || !/^[\w.-]+$/.test(icon)) continue
+            const path = StandardPaths.locate(StandardPaths.GenericDataLocation, "icons/Papirus/48x48/apps/" + icon + ".svg")
+            if (String(path)) return String(path)
+        }
+        for (const icon of candidates) {
+            if (!icon) continue
+            if (icon.startsWith("/")) return Qt.resolvedUrl("file://" + icon)
+            if (/^(image|file|qrc):/.test(icon)) return icon
+            if (!icon.includes(":")) {
+                const path = Quickshell.iconPath(icon, true)
+                if (path) return path
+            }
+        }
+        return ""
     }
 
     radius: banner ? 21 : 14
