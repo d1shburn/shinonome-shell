@@ -33,7 +33,7 @@ Control Center is 512 logical pixels wide, aligned to the upper right below the 
 
 Opening Control Center does not probe hardware repeatedly or subscribe to every PipeWire node. Full audio-node tracking is enabled only while the dedicated sound panel is open. Large menu layer surfaces remain opaque and are excluded from compositor blur to keep entry animation responsive.
 
-The clock opens a separate calendar, centered below the clock. It presents a Monday-first grid, an accent for today, a selected date, and animated month navigation. The Today button restores the current month and selection.
+The clock opens a separate calendar, centered below the clock. It presents a Monday-first grid, an accent for today, a selected date, and animated month navigation. The Today button restores the current month and selection. Select a date to expand its notes. Small dots mark dates with notes. Calendar reminders use the session notification service and offer Open, Done, and 5-, 15-, or 30-minute snoozes. Notes are stored in the Shinonome Shell XDG data directory.
 
 The system gauges open a resources panel with CPU temperature, CPU utilization, memory utilization. The three graphs share the bar sampler and retain two minutes of real samples. The menu IPC identifier is `resources`.
 

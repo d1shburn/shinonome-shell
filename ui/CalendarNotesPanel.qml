@@ -109,12 +109,14 @@ Surface {
                 onTextEdited: if (!panel.loading) autosave.restart()
             }
             Basic.ScrollView {
+                id: editorScroll
                 width: parent.width; height: 86
                 clip: true
-                background: Surface { color: Theme.surface; radius: 10 }
+                background: Surface { width: editorScroll.width; height: editorScroll.height; color: Theme.surface; radius: 10 }
                 Basic.TextArea {
                     id: body
                     font.family: Theme.family
+                    font.pixelSize: 13
                     color: Theme.ink
                     placeholderTextColor: Theme.muted
                     placeholderText: "Write a note…"
@@ -146,10 +148,12 @@ Surface {
             Row {
                 spacing: 6
                 Action {
+                    symbol: "check"
                     text: panel.note?.done ? "Mark pending" : "Mark done"
                     onClicked: CalendarNotes.edit(panel.editorId, {done: !panel.note.done})
                 }
                 Action {
+                    symbol: "delete"
                     text: "Delete note"
                     onClicked: {
                         const id = panel.editorId
@@ -165,13 +169,21 @@ Surface {
     component Action: Basic.Button {
         id: button
         property bool selected: false
+        property string symbol: ""
         height: 33
-        implicitWidth: Math.max(48, caption.implicitWidth + 20)
-        contentItem: Label {
-            id: caption
-            text: button.text
-            font.pixelSize: 12
-            color: button.selected || button.activeFocus ? Theme.primary : Theme.ink
+        implicitWidth: Math.max(48, caption.implicitWidth + (symbol ? 41 : 20))
+        contentItem: Item {
+            Icon {
+                x: 3; anchors.verticalCenter: parent.verticalCenter
+                visible: !!button.symbol; name: button.symbol; size: 14; tint: Theme.primary
+            }
+            Label {
+                id: caption
+                x: button.symbol ? 22 : 3
+                width: parent.width - x - 3; height: parent.height
+                text: button.text; font.pixelSize: 12
+                color: button.selected || button.activeFocus ? Theme.primary : Theme.ink
+            }
         }
         background: Surface {
             width: button.width; height: button.height; radius: 9

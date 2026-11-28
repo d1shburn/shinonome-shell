@@ -225,6 +225,8 @@ FocusScope {
                                     anchors.centerIn: parent
                                     width: Math.min(41, day.width - 2); height: 35; radius: 12
                                     color: day.isToday ? Theme.primary : day.isSelected ? Theme.selection : "transparent"
+                                    border.width: day.isSelected && !day.isToday ? 1 : 0
+                                    border.color: Theme.primary
                                     scale: pointer.pressed ? 0.92 : 1
                                     Behavior on color { ColorAnimation { duration: 140 } }
                                     Behavior on scale { NumberAnimation { duration: 110; easing.type: Easing.OutCubic } }
@@ -262,7 +264,10 @@ FocusScope {
             CalendarNotesPanel {
                 id: notes
                 width: parent.width
-                visible: root.notesOpen
+                opacity: root.notesOpen ? 1 : 0
+                visible: opacity > 0
+                enabled: root.notesOpen
+                Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
                 day: root.selected
                 onVisibleChanged: if (!visible) flush()
             }
