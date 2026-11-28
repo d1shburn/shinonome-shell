@@ -5,6 +5,7 @@ import "IconGlyphs.js" as Glyphs
 Text {
     id: root
     required property string name
+    property string materialFamily: Theme.iconFamily
     property color tint: Theme.ink
     property real size: 15
     property bool smoothTransform: false
@@ -16,7 +17,7 @@ Text {
     anchors.alignWhenCentered: false
     Accessible.ignored: true
 
-    text: Glyphs.codes[name] && (!isMaterial || Theme.iconFamily)
+    text: Glyphs.codes[name] && (!isMaterial || materialFamily)
         ? String.fromCodePoint(Glyphs.codes[name]) : ""
     textFormat: Text.PlainText
     horizontalAlignment: Text.AlignHCenter
@@ -24,7 +25,7 @@ Text {
     antialiasing: true
     color: tint
     renderType: smoothTransform ? Text.QtRendering : Text.NativeRendering
-    font.family: isMaterial ? Theme.iconFamily : isNerd ? Theme.family : "Noto Sans Symbols 2"
+    font.family: isMaterial ? materialFamily : isNerd ? Theme.family : "Noto Sans Symbols 2"
     font.pixelSize: Math.round(size)
     font.weight: Font.Normal
     font.hintingPreference: Font.PreferNoHinting

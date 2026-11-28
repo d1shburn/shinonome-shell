@@ -2,6 +2,22 @@
 
 // Standard controls use Material Symbols Rounded. The star uses a Unicode glyph.
 const codes = {
+    note_add: 0xe89c,
+    description: 0xe873,
+    format_bold: 0xe238,
+    format_italic: 0xe23f,
+    format_underlined: 0xe249,
+    strikethrough_s: 0xe257,
+    format_h1: 0xf85d,
+    format_h2: 0xf85e,
+    format_h3: 0xf85f,
+    format_list_bulleted: 0xe241,
+    format_list_numbered: 0xe242,
+    check_box: 0xe9de,
+    format_quote: 0xe244,
+    code: 0xe86f,
+    link: 0xe250,
+
     thermo: 0xe1ff,
     cpu: 0xe322,
     ram: 0xf7a3,
