@@ -9,155 +9,118 @@ Item {
     required property string playerName
     property int fontSize: 13
     property color textColor: Theme.mediaText
+    property bool active: visible
+    property bool lyricRows: false
+    readonly property real rowHeight: height / 3
+    property real rowOffset: (Math.max(0, cueIndex) - 1) * rowHeight
+    property bool animateRows: false
     readonly property real budget: Math.max(1, width - 2)
     readonly property string metadata: [track, artist].map(value => value.replace(/\s+/g, " ").trim())
         .filter(Boolean).join(" · ") || playerName.replace(/\s+/g, " ").trim() || "No media"
     property var cues: []
-    readonly property string caption: cues[cueIndex]?.[1] ?? ""
     property int cueIndex: -1
     property string shownText: ""
+    property string sungText: ""
     property string outgoingText: ""
+    property string outgoingSungText: ""
     property real blend: 1
+
     clip: true
 
     TextMetrics {
         id: metrics
-        font: incoming.font
+        font.family: Theme.family
+        font.pixelSize: root.fontSize
+        font.weight: Font.Medium
+        font.hintingPreference: Font.PreferVerticalHinting
         renderType: Text.NativeRendering
     }
 
-    function fits(text, limit) {
-        metrics.text = text
-        return metrics.advanceWidth <= limit
-    }
-    function paginate(text, limit) {
-        const words = /\S+/g
-        const pages = []
-        let chunk = "", offset = 0, count = 0, match
-        function flush() {
-            if (chunk) pages.push({text: chunk, offset})
-            chunk = ""
-            count = 0
-        }
-        while ((match = words.exec(text)) !== null) {
-            const word = match[0]
-            const candidate = chunk ? chunk + " " + word : word
-            if (count >= 3 || !fits(candidate, limit)) flush()
-            if (fits(word, limit)) {
-                if (!chunk) offset = match.index
-                chunk += (count ? " " : "") + word
-                count++
-                continue
-            }
-
-            // Split unbroken words without dividing a Unicode surrogate pair.
-            let start = match.index
-            for (const character of word) {
-                if (chunk && !fits(chunk + character, limit)) {
-                    flush()
-                    offset = start
-                }
-                if (!chunk) offset = start
-                chunk += character
-                start += character.length
-            }
-            flush()
-        }
-        flush()
-        return pages
-    }
-
-    function buildCues(limit, lines, duration) {
-        const result = []
-        for (let row = 0; row < lines.length; row++) {
-            const [start, end, text, words] = lines[row]
-            const parts = paginate(text, limit)
-            if (!parts.length) continue
-            let nextRow = row + 1
-            while (nextRow < lines.length && lines[nextRow][0] <= start) nextRow++
-            const boundary = Math.min(end > start ? end : Infinity, lines[nextRow]?.[0] ?? Infinity,
-                duration > start ? duration : Infinity)
-            const stop = Number.isFinite(boundary) ? boundary : start + Math.max(2, parts.length * 1.4)
-            const times = []
-            let wordIndex = 0
-            for (let i = 0; i < parts.length; i++) {
-                const offset = parts[i].offset
-                while (wordIndex + 1 < words.length && words[wordIndex + 1][2] <= offset) wordIndex++
-                const word = words[wordIndex]
-                const spacing = Math.min(1.65, (stop - start) / parts.length)
-                const fraction = word ? Math.max(0, offset - word[2]) / Math.max(1, word[3] - word[2]) : 0
-                times.push(word ? Math.max(start, word[0]) + fraction * Math.max(0, (word[1] || 0) - word[0])
-                    : start + i * spacing)
-            }
-            // Equal source timestamps still need separate readable fragments.
-            for (let i = 0; i < times.length;) {
-                let next = i + 1
-                while (next < times.length && times[next] <= times[i]) next++
-                const interval = (Math.max(times[i], times[next] ?? stop) - times[i]) / (next - i)
-                for (let j = i; j < next; j++) result.push([times[i] + (j - i) * interval, parts[j].text, stop])
-                i = next
-            }
-        }
-        result.sort((a, b) => a[0] - b[0])
-        for (let i = 0; i < result.length;) {
-            let next = i + 1
-            while (next < result.length && result[next][0] === result[i][0]) next++
-            if (next - i > 1) {
-                const stop = result[next]?.[0] ?? result[i][2]
-                const spacing = Math.max(0, stop - result[i][0]) / (next - i)
-                for (let j = i + 1; j < next; j++) result[j][0] += (j - i) * spacing
-            }
-            i = next
-        }
-        return result
-    }
-
     function rebuild() {
-        cues = Media.hasTimeline && visible ? buildCues(budget, Media.lines, Media.duration) : []
-        refreshCue()
+        animateRows = false
+        cueIndex = -1
+        cues = active ? buildCues(Media.lyricTimeline) : []
+        refreshCue(Media.lyricPosition)
     }
-    function refreshCue() {
-        const t = Media.readPosition()
+
+    function buildCues(lines) {
+        const result = []
+        for (const [start, text, timings] of lines) {
+            const pattern = /\S+/g
+            const words = []
+            let word
+            while ((word = pattern.exec(text)) !== null) words.push(word)
+            let first = 0
+            let timing = 0
+            while (first < words.length) {
+                let last = first
+                let phrase = words[first][0]
+                while (last + 1 < words.length && (lyricRows || last - first < 2)) {
+                    const candidate = phrase + " " + words[last + 1][0]
+                    metrics.text = candidate
+                    if (metrics.advanceWidth > budget) break
+                    phrase = candidate
+                    last++
+                }
+                const offset = words[first].index
+                const end = words[last].index + words[last][0].length
+                while (timing + 1 < timings.length && timings[timing][3] <= offset) timing++
+                const spans = []
+                const firstSpan = timings[timing]
+                const startTime = firstSpan ? Math.max(start, firstSpan[0]) : start
+                const firstEnd = firstSpan?.[1] ?? timings[timing + 1]?.[0] ?? startTime
+                const split = firstSpan ? Math.max(0, offset - firstSpan[2]) / Math.max(1, firstSpan[3] - firstSpan[2]) : 0
+                const cueTime = startTime + split * Math.max(0, firstEnd - startTime)
+                for (let i = timing; i < timings.length && timings[i][2] < end; i++) {
+                    const word = timings[i]
+                    const length = text.slice(offset, Math.min(end, word[3])).replace(/\s+/g, " ").length
+                    spans.push([Math.max(cueTime, word[0]), length])
+                }
+                result.push([cueTime, phrase, spans])
+                first = last + 1
+            }
+        }
+        return result.sort((a, b) => a[0] - b[0])
+    }
+
+    function refreshCue(position) {
         let begin = 0, end = cues.length
         while (begin < end) {
             const mid = (begin + end) >>> 1
-            if (cues[mid][0] <= t) begin = mid + 1
+            if (cues[mid][0] <= position) begin = mid + 1
             else end = mid
         }
-        cueIndex = begin - 1
-        cueTimer.stop()
-        const next = cues[begin]?.[0]
-        if (visible && Media.playing && Media.rate > 0 && t >= 0 && next > t) {
-            cueTimer.interval = Math.max(1, Math.min(2147483647, Math.ceil((next - t) * 1000 / Media.rate)))
-            cueTimer.start()
+        const index = begin - 1
+        const cue = cues[index]
+        if (cueIndex !== index) {
+            animateRows = cueIndex >= 0 && index >= 0 && Math.abs(cueIndex - index) === 1
+            fade.stop()
+            outgoingText = !lyricRows && cueIndex >= 0 && index >= 0 ? shownText : ""
+            outgoingSungText = outgoingText ? sungText : ""
+            shownText = cue?.[1] ?? ""
+            cueIndex = index
+            blend = outgoingText ? 0 : 1
+            if (blend === 0) fade.start()
         }
+        let length = 0
+        for (const word of cue?.[2] ?? []) {
+            if (word[0] > position) break
+            length = word[1]
+        }
+        sungText = shownText.slice(0, length)
     }
-    function present() {
-        if (caption === shownText) return
-        fade.stop()
-        outgoingText = visible ? shownText : ""
-        shownText = caption
-        blend = visible && outgoingText ? 0 : 1
-        if (blend === 0) fade.start()
-    }
-    onCaptionChanged: Qt.callLater(present)
+
     onBudgetChanged: Qt.callLater(rebuild)
-    onVisibleChanged: Qt.callLater(rebuild)
+    onFontSizeChanged: Qt.callLater(rebuild)
+    onActiveChanged: Qt.callLater(rebuild)
     Component.onCompleted: Qt.callLater(rebuild)
     Connections {
         target: Media
-        function onLinesChanged() { Qt.callLater(root.rebuild) }
-        function onDurationChanged() { Qt.callLater(root.rebuild) }
-        function onHasTimelineChanged() { Qt.callLater(root.rebuild) }
-        function onPlayingChanged() { root.refreshCue() }
-        function onRateChanged() { root.refreshCue() }
+        enabled: root.active
+        function onLyricTimelineChanged() { root.rebuild() }
+        function onLyricPositionChanged() { root.refreshCue(Media.lyricPosition) }
     }
 
-    Connections {
-        target: Media.player
-        function onPositionChanged() { root.refreshCue() }
-    }
-    Timer { id: cueTimer; onTriggered: root.refreshCue() }
     NumberAnimation {
         id: fade
         target: root; property: "blend"; to: 1
@@ -165,32 +128,100 @@ Item {
         onFinished: root.outgoingText = ""
     }
 
-    component Caption: Label {
-        width: root.width; height: root.height
+    component Metadata: Label {
+        height: root.height
         font.pixelSize: root.fontSize
         elide: Text.ElideNone
         color: root.textColor
     }
-    Item {
+
+    component Lyric: Item {
+        id: line
+        required property string text
+        required property string sung
+        property color pendingColor: Theme.muted
+        property color sungColor: root.textColor
+        width: root.width
+        height: root.height
+
+        Label {
+            id: words
+            width: implicitWidth
+            height: line.height
+            text: line.text
+            font.pixelSize: root.fontSize
+            elide: Text.ElideNone
+            color: line.pendingColor
+            transform: Scale { xScale: Math.min(1, line.width / Math.max(1, words.width)) }
+
+            TextMetrics {
+                id: sungWidth
+                font: words.font
+                renderType: words.renderType
+                text: line.sung
+            }
+            Item {
+                width: Math.min(words.width, sungWidth.advanceWidth)
+                height: words.height
+                clip: true
+                visible: width > 0
+                x: words.effectiveHorizontalAlignment === Text.AlignRight ? words.width - width : 0
+                Label {
+                    x: -parent.x
+                    width: words.width
+                    height: words.height
+                    text: words.text
+                    font: words.font
+                    elide: Text.ElideNone
+                    color: line.sungColor
+                }
+            }
+        }
+    }
+
+    Lyric {
+        visible: !root.lyricRows && root.cueIndex >= 0 && text.length > 0
+        text: root.outgoingText
+        sung: root.outgoingSungText
+        y: -height * 0.5 * root.blend
+        opacity: 1 - root.blend
+    }
+    Lyric {
+        visible: !root.lyricRows && root.cueIndex >= 0
+        text: root.shownText
+        sung: root.sungText
+        y: height * 0.5 * (1 - root.blend)
+        opacity: root.blend
+    }
+    ListView {
+        id: lyrics
         anchors.fill: parent
-        visible: root.caption.length > 0
-        Caption {
-            text: root.outgoingText
-            visible: text.length > 0
-            y: -root.height * 0.5 * root.blend
-            opacity: 1 - root.blend
+        visible: root.lyricRows && root.cueIndex >= 0
+        model: root.lyricRows ? root.cues : []
+        interactive: false
+        contentY: root.rowOffset
+        header: Item { width: root.width; height: root.rowHeight }
+        footer: Item { width: root.width; height: root.rowHeight }
+        delegate: Lyric {
+            required property int index
+            required property var modelData
+            readonly property bool current: index === root.cueIndex
+            height: root.rowHeight
+            text: modelData[1]
+            sung: current ? root.sungText : ""
+            pendingColor: current ? root.textColor : Theme.muted
+            sungColor: Theme.primary
+            opacity: 1 - 0.53 * Math.min(1, Math.abs(y - lyrics.contentY - height) / height)
         }
-        Caption {
-            id: incoming
-            text: root.shownText
-            y: root.height * 0.5 * (1 - root.blend)
-            opacity: root.blend
-        }
+    }
+    Behavior on rowOffset {
+        enabled: root.lyricRows && root.animateRows
+        NumberAnimation { duration: 205; easing.type: Easing.InOutCubic }
     }
     Row {
         id: strip
         spacing: 24
-        visible: root.caption.length === 0
+        visible: root.active && root.active && root.cueIndex < 0
         readonly property bool overflows: metadataLabel.width > root.width
         readonly property real travel: metadataLabel.width + spacing
 
@@ -204,13 +235,13 @@ Item {
         onOverflowsChanged: Qt.callLater(resetScroll)
         onTravelChanged: Qt.callLater(resetScroll)
 
-        Caption {
+        Metadata {
             id: metadataLabel
             width: implicitWidth
             text: root.metadata
             onTextChanged: Qt.callLater(strip.resetScroll)
         }
-        Caption {
+        Metadata {
             visible: strip.overflows
             width: metadataLabel.width
             text: metadataLabel.text
