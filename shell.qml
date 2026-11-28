@@ -123,6 +123,10 @@ ShellRoot {
             if (request?.window) root.showPanel(request)
         }
     }
+    Connections {
+        target: CalendarNotes
+        function onOpenRequested() { root.openPanel("calendar", root.preferredWindow) }
+    }
     IpcHandler {
         target: "menu"
         function open(name: string): bool { return root.openPanel(name, root.preferredWindow) }

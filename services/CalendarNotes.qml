@@ -8,6 +8,8 @@ Singleton {
     property var notes: []
     property bool ready: false
     property string error: ""
+    property string requestedId: ""
+    signal openRequested()
     signal created(string id)
     readonly property var days: {
         const index = new Map()
@@ -40,6 +42,10 @@ Singleton {
                     root.ready = true
                 }
                 if (reply.created) root.created(reply.created)
+                if (reply.open) {
+                    root.requestedId = reply.open
+                    root.openRequested()
+                }
             }
         }
     }

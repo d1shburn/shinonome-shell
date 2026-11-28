@@ -34,6 +34,22 @@ FocusScope {
         reveal = 1
         notesOpen = false
         viewport.contentY = 0
+        Qt.callLater(openRequestedNote)
+    }
+
+    function openRequestedNote() {
+        if (!opened || !CalendarNotes.requestedId) return
+        const note = CalendarNotes.notes.find(entry => entry.id === CalendarNotes.requestedId)
+        if (!note) return
+        const parts = note.day.split("-").map(Number)
+        choose(new Date(parts[0], parts[1] - 1, parts[2], 12))
+        notesOpen = true
+        CalendarNotes.requestedId = ""
+        Qt.callLater(() => notes.select(note.id))
+    }
+    Connections {
+        target: CalendarNotes
+        function onRequestedIdChanged() { if (CalendarNotes.requestedId) Qt.callLater(root.openRequestedNote) }
     }
 
     function monthOf(date) {

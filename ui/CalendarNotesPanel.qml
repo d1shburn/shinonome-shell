@@ -11,6 +11,7 @@ Surface {
     readonly property var entries: CalendarNotes.days.get(dayKey) ?? []
     readonly property var note: entries.find(entry => entry.id === editorId)
     property bool loading: false
+    property string reminderError: ""
     height: content.height + 24
     color: Theme.low
     radius: 16
@@ -27,8 +28,27 @@ Surface {
         loading = true
         heading.text = note?.title ?? ""
         body.text = note?.body ?? ""
+        const due = note?.due ? new Date(note.due * 1000) : null
+        dateField.text = due ? CalendarNotes.dayKey(due) : dayKey
+        timeField.text = due ? Qt.formatTime(due, "HH:mm") : ""
+        reminderError = ""
         loading = false
     }
+    function setReminder() {
+        const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateField.text)
+        const time = /^(\d{2}):(\d{2})$/.exec(timeField.text)
+        if (date && time) {
+            const value = new Date(Number(date[1]), Number(date[2]) - 1, Number(date[3]), Number(time[1]), Number(time[2]))
+            if (CalendarNotes.dayKey(value) === dateField.text && Qt.formatTime(value, "HH:mm") === timeField.text
+                && value.getTime() > Date.now()) {
+                CalendarNotes.edit(editorId, {due: Math.floor(value.getTime() / 1000), done: false})
+                reminderError = ""
+                return
+            }
+        }
+        reminderError = "Enter a future date and time."
+    }
+
     onDayKeyChanged: select("")
     Component.onDestruction: flush()
     Connections {
@@ -75,6 +95,7 @@ Surface {
                 width: content.width
                 selected: panel.editorId === modelData.id
                 text: (modelData.done ? "✓  " : "") + (modelData.title || "Untitled note")
+                    + (modelData.due ? "  ·  " + Qt.formatDateTime(new Date(modelData.due * 1000), "dd MMM · HH:mm") : "")
                 onClicked: panel.select(selected ? "" : modelData.id)
             }
         }
@@ -101,6 +122,26 @@ Surface {
                     selectByMouse: true
                     onTextChanged: if (!panel.loading && panel.editorId && visible) autosave.restart()
                 }
+            }
+            Label {
+                width: parent.width; height: 21
+                text: panel.note?.due ? "Reminder · " + Qt.formatDateTime(new Date(panel.note.due * 1000), "dd MMM yyyy · HH:mm") : "Reminder"
+                color: Theme.muted
+            }
+            Row {
+                width: parent.width; spacing: 6
+                Field { id: dateField; width: 112; placeholderText: "YYYY-MM-DD"; Accessible.name: "Reminder date" }
+                Field { id: timeField; width: 72; placeholderText: "HH:MM"; Accessible.name: "Reminder time" }
+                Action { text: "Set"; onClicked: panel.setReminder() }
+                Action {
+                    text: "Clear"; visible: !!panel.note?.due
+                    onClicked: CalendarNotes.edit(panel.editorId, {due: 0})
+                }
+            }
+            Label {
+                visible: !!panel.reminderError
+                width: parent.width; height: 20
+                text: panel.reminderError; color: Theme.primary
             }
             Row {
                 spacing: 6
