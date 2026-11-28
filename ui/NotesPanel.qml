@@ -415,9 +415,6 @@ FocusScope {
         property bool selected: false
         width: 32; height: 32
         Accessible.name: text
-        Basic.ToolTip.visible: hovered
-        Basic.ToolTip.text: text
-        Basic.ToolTip.delay: 400
         contentItem: Icon {
             name: tool.glyph; materialFamily: root.notesGlyphs.includes(tool.glyph) ? notesIcons.name : Theme.iconFamily; size: 17
             tint: tool.selected || tool.activeFocus ? Theme.primary : Theme.ink
