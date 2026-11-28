@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls.Basic as Basic
 import QtCore
 import Quickshell
 import Quickshell.Services.Notifications
@@ -11,7 +12,9 @@ Rectangle {
     property bool banner: false
     property bool expanded: false
     property real timeRemaining: 0
-    signal activated()
+    property var actions: entry?.actions ?? []
+    onEntryChanged: expanded = false
+    function toggleActions() { if (actions.length) expanded = !expanded }
     signal dismissed()
 
     readonly property string body: Inbox.plainBody(entry?.body).replace(/\s+/g, " ").trim()
@@ -52,15 +55,15 @@ Rectangle {
     color: expanded ? Theme.mix(base, Theme.primary, 0.10) : base
     Behavior on color { ColorAnimation { duration: 145 } }
     activeFocusOnTab: !banner && enabled
-    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) activated() }
-    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) activated() }
-    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) activated() }
+    Keys.onReturnPressed: event => { if (!event.isAutoRepeat) toggleActions() }
+    Keys.onEnterPressed: event => { if (!event.isAutoRepeat) toggleActions() }
+    Keys.onSpacePressed: event => { if (!event.isAutoRepeat) toggleActions() }
 
     HitArea {
         anchors.fill: parent
         description: card.entry?.summary || "Notification"
         feedbackRadius: card.radius
-        onClicked: card.activated()
+        onClicked: card.toggleActions()
     }
 
     Rectangle {
@@ -87,7 +90,7 @@ Rectangle {
 
     Column {
         id: content
-        x: 67; y: 11; width: Math.max(0, close.x - x - 7)
+        x: 67; y: 11; width: Math.max(0, card.width - x - 15)
         spacing: 2
         Label {
             width: parent.width; height: 17
@@ -101,11 +104,38 @@ Rectangle {
         }
         Label {
             width: parent.width; height: implicitHeight
-            visible: !card.expanded && !!text
+            visible: !!text
             text: card.body
             font.pixelSize: 13; color: Theme.muted
             wrapMode: card.banner ? Text.Wrap : Text.NoWrap
             maximumLineCount: card.banner ? 2 : 1
+        }
+        Item {
+            width: content.width
+            height: card.expanded && card.actions.length ? buttons.implicitHeight + 7 : 0
+            clip: true
+            enabled: card.expanded
+            Behavior on height { NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
+            Flow {
+                id: buttons
+                y: 7; width: parent.width; spacing: 6
+                Repeater {
+                    model: card.actions
+                    Basic.Button {
+                        id: action
+                        required property var modelData
+                        text: modelData.text || "Open"
+                        width: Math.min(buttons.width, implicitWidth)
+                        implicitHeight: 30
+                        onClicked: modelData.invoke()
+                        contentItem: Label { text: action.text; font.pixelSize: 12; color: Theme.ink }
+                        background: Surface {
+                            radius: 9
+                            color: action.down ? Theme.selection : action.hovered || action.activeFocus ? Theme.hover : Theme.raised
+                        }
+                    }
+                }
+            }
         }
     }
 

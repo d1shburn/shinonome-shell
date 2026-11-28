@@ -852,7 +852,6 @@ FocusScope {
 
     component NotificationFeed: Column {
         id: feed
-        property int expandedId: 0
         readonly property var notices: Inbox.entries
         width: parent.width
         spacing: 7
@@ -878,9 +877,8 @@ FocusScope {
                 readonly property var modelData: feed.notices.find(entry => entry.id === entryId) ?? ({})
                 property bool appeared: false
                 readonly property bool removing: Inbox.removingIds.includes(entryId)
-                readonly property bool expanded: feed.expandedId === entryId
                 width: feed.width
-                height: removing || !appeared ? 0 : heading.height + (expanded ? details.implicitHeight + 8 : 0)
+                height: removing || !appeared ? 0 : heading.height
                 opacity: removing || !appeared ? 0 : 1
                 Component.onCompleted: Qt.callLater(() => { if (notice) notice.appeared = true })
                 clip: true
@@ -890,37 +888,10 @@ FocusScope {
                     id: heading
                     width: parent.width; height: implicitHeight
                     entry: notice.modelData
-                    expanded: notice.expanded
                     enabled: !notice.removing
-                    onActivated: feed.expandedId = notice.expanded ? 0 : notice.entryId
                     onDismissed: Inbox.dismiss(notice.modelData)
                 }
-                Column {
-                    id: details
-                    x: 67; y: heading.height; width: Math.max(0, parent.width - x - 16); spacing: 9
-                    opacity: notice.expanded ? 1 : 0
-                    visible: opacity > 0
-                    enabled: notice.expanded
-                    Behavior on opacity { NumberAnimation { duration: 115 } }
-                    Label {
-                        width: parent.width; height: implicitHeight + 8
-                        text: Inbox.plainBody(notice.modelData.body)
-                        maximumLineCount: 20; wrapMode: Text.Wrap
-                        color: Theme.muted
-                    }
-                    Flow {
-                        width: parent.width; spacing: 7
-                        Repeater {
-                            model: notice.modelData.actions || []
-                            Button {
-                                required property var modelData
-                                title: modelData.text || "Open"
-                                width: parent ? Math.min(parent.width, implicitWidth) : implicitWidth
-                                onTriggered: modelData.invoke()
-                            }
-                        }
-                    }
-                }
+
             }
         }
     }

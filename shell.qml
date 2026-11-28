@@ -494,7 +494,6 @@ ShellRoot {
                     id: toast
                     width: parent.width; height: implicitHeight
                     entries: root.bannerOutput === window ? Inbox.banners : []
-                    onActivated: root.openPanel("notifications", window)
                     onDismissed: entryId => Inbox.removeBanners([entryId])
                 }
             }

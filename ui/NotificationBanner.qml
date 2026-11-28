@@ -1,12 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "../services"
 
 Column {
     id: stack
 
     required property var entries
     readonly property bool active: bannerRows.count > 0
-    signal activated()
     signal dismissed(int entryId)
 
     function reconcile() {
@@ -87,11 +87,11 @@ Column {
                 y: -7 * (1 - row.reveal)
                 width: row.width; height: implicitHeight
                 entry: row.shown
+                actions: Inbox.entries.find(notice => notice.id === row.entryId)?.actions ?? []
                 banner: true
                 timeRemaining: row.remaining
                 opacity: row.reveal
                 enabled: !!row.entry && row.reveal > 0
-                onActivated: stack.activated()
                 onDismissed: stack.dismissed(row.entryId)
                 HoverHandler {
                     id: hover
