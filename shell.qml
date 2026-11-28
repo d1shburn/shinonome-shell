@@ -287,14 +287,14 @@ ShellRoot {
                         intersection: Intersection.Subtract
                         x: Math.floor(window.margins.left + bar.clockBounds.x)
                         y: Math.floor(window.margins.top + bar.clockBounds.y)
-                        width: overlay.showCard ? Math.ceil(bar.clockBounds.width) : 0
+                        width: overlay.showCard && !avatarDialog.open ? Math.ceil(bar.clockBounds.width) : 0
                         height: Math.ceil(bar.clockBounds.height)
                     }
                     Region {
                         intersection: Intersection.Subtract
                         x: Math.floor(window.margins.left + bar.audioControlsLeft)
                         y: window.margins.top
-                        width: overlay.showCard && root.panel === "control-center"
+                        width: overlay.showCard && !avatarDialog.open && root.panel === "control-center"
                             ? Math.ceil(bar.width - bar.audioControlsLeft) : 0
                         height: Math.ceil(bar.height)
                     }
@@ -411,6 +411,46 @@ ShellRoot {
                         enabled: visible
                         opened: visible && overlay.open && overlay.showCard
                         today: bar.today
+                    }
+                }
+                Item {
+                    id: avatarDialog
+                    anchors.fill: parent
+                    z: 5
+                    readonly property bool open: controls.opened && controls.avatarPickerOpen
+                    property real reveal: open ? 1 : 0
+                    visible: open || reveal > 0
+                    enabled: open
+                    Behavior on reveal {
+                        NumberAnimation { duration: avatarDialog.open ? 190 : 145; easing.type: Easing.OutCubic }
+                    }
+                    onOpenChanged: {
+                        if (!open) Qt.callLater(overlay.focusCard)
+                        else if (picker.item) Qt.callLater(picker.item.focusFiles)
+                    }
+                    Rectangle { anchors.fill: parent; color: "#80000000"; opacity: avatarDialog.reveal }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: controls.avatarPickerOpen = false
+                        onWheel: event => event.accepted = true
+                    }
+                    Loader {
+                        id: picker
+                        anchors.centerIn: parent
+                        width: Math.min(640, parent.width - 28)
+                        height: Math.min(475, parent.height - 28)
+                        opacity: avatarDialog.reveal
+                        scale: 0.965 + 0.035 * avatarDialog.reveal
+                        active: avatarDialog.open || avatarDialog.reveal > 0
+                        onLoaded: Qt.callLater(item.focusFiles)
+                        sourceComponent: AvatarPicker {
+                            hasAvatar: !!DeskControls.identity.avatar
+                            onCancelled: controls.avatarPickerOpen = false
+                            onAccepted: path => {
+                                DeskControls.setAvatar(path)
+                                controls.avatarPickerOpen = false
+                            }
+                        }
                     }
                 }
             }

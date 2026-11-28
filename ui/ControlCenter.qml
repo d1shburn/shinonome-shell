@@ -170,24 +170,27 @@ FocusScope {
             id: portrait
             width: 50; height: width; radius: 17
             color: Theme.raised
-            Icon {
-                anchors.centerIn: parent; name: "person"; size: 26; tint: Theme.primary
-                visible: avatar.status !== Image.Ready
-            }
             ClippingRectangle {
-                anchors.centerIn: parent; width: 42; height: 42; radius: 14
+                anchors.fill: parent; radius: portrait.radius
                 color: Theme.raised
+                Icon {
+                    anchors.centerIn: parent; name: "person"; size: 26; tint: Theme.primary
+                    opacity: 1 - avatar.opacity
+                }
                 Image {
                     id: avatar
                     anchors.fill: parent
-                    source: root.profile.avatar || ""; sourceSize: Qt.size(84, 84)
+                    source: root.profile.avatar || ""; sourceSize: Qt.size(144, 144)
                     fillMode: Image.PreserveAspectCrop; asynchronous: true; cache: false
+                    retainWhileLoading: true
+                    opacity: status === Image.Ready ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: 175; easing.type: Easing.OutCubic } }
                 }
             }
             Rectangle {
                 anchors.fill: parent; radius: parent.radius
                 color: Theme.mix(Theme.surface, Theme.primary, 0.16)
-                opacity: portraitHit.hovered || root.avatarPickerOpen ? 0.88 : 0
+                opacity: portraitHit.pressed ? 0.82 : portraitHit.hovered || root.avatarPickerOpen ? 0.67 : 0
                 Behavior on opacity { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
                 Icon { anchors.centerIn: parent; name: "edit"; size: 20; tint: Theme.ink }
             }
@@ -244,24 +247,6 @@ FocusScope {
                 spacing: 6
                 Button { height: 34; title: "Cancel"; onTriggered: root.pendingAction = null }
                 Button { height: 34; title: root.pendingAction?.title || "Confirm"; emphasis: true; onTriggered: root.confirmSession() }
-            }
-        }
-    }
-
-    Rectangle {
-        anchors.fill: parent; z: 30; radius: 26
-        visible: root.avatarPickerOpen
-        color: "#62000000"
-        opacity: visible ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 140 } }
-        MouseArea { anchors.fill: parent; onClicked: root.avatarPickerOpen = false }
-        AvatarPicker {
-            anchors.centerIn: parent
-            width: parent.width - 28; height: Math.min(430, parent.height - 28)
-            onCancelled: root.avatarPickerOpen = false
-            onAccepted: path => {
-                DeskControls.setAvatar(path)
-                root.avatarPickerOpen = false
             }
         }
     }

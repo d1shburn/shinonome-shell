@@ -95,8 +95,8 @@ Singleton {
         snapshot.running = true
     }
     function setAvatar(path) {
-        if (!path || avatarWriter.running) return
-        avatarWriter.exec([root.python, helper, "set-avatar", path])
+        if (avatarWriter.running) return
+        avatarWriter.exec(path ? [root.python, helper, "set-avatar", path] : [root.python, helper, "remove-avatar"])
     }
     Component.onCompleted: refresh()
     FileView {
@@ -352,7 +352,8 @@ Singleton {
             onRead: line => {
                 try {
                     const result = JSON.parse(line)
-                    if (result.avatar) root.identity = Object.assign({}, root.identity, {avatar: result.avatar + "?v=" + Date.now()})
+                    if (result.avatar !== undefined)
+                        root.identity = Object.assign({}, root.identity, {avatar: result.avatar ? result.avatar + "?v=" + Date.now() : ""})
                     else if (result.error) root.report(result.error)
                 } catch (error) { root.report("Could not update the avatar.") }
             }

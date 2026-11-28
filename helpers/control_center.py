@@ -13,6 +13,7 @@ import socket
 import shutil
 import subprocess
 import sys
+import tempfile
 
 
 def emit(**values):
@@ -117,8 +118,8 @@ def info():
         full_name = pwd.getpwuid(os.getuid()).pw_gecos.split(",", 1)[0] or user
     except KeyError:
         full_name = user
-    avatar = next((path.as_uri() for path in (Path.home() / ".face", Path.home() / ".face.icon",
-                      Path("/var/lib/AccountsService/icons") / user) if path.is_file()), "")
+    target = avatar_path()
+    avatar = target.as_uri() if target.is_file() else ""
     disk = os.statvfs("/")
     total = disk.f_blocks * disk.f_frsize
     used = total - disk.f_bfree * disk.f_frsize
@@ -131,16 +132,31 @@ def info():
         emit(ddc=ddc_device())
 
 
+def avatar_path():
+    data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+    return data / "shinonome-shell" / "avatar"
+
+
 def set_avatar(path):
     source = Path(path).expanduser().resolve()
     if not source.is_file() or source.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp", ".bmp"}:
         raise RuntimeError("Select a PNG, JPEG, WebP or BMP image.")
-    target = Path.home() / ".face"
-    temporary = target.with_suffix(".tmp")
-    shutil.copyfile(source, temporary)
-    temporary.chmod(0o644)
-    temporary.replace(target)
+    target = avatar_path()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with source.open("rb") as original, tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as output:
+        temporary = Path(output.name)
+        try:
+            shutil.copyfileobj(original, output)
+            output.close()
+            temporary.replace(target)
+        finally:
+            temporary.unlink(missing_ok=True)
     emit(avatar=target.as_uri())
+
+
+def remove_avatar():
+    avatar_path().unlink(missing_ok=True)
+    emit(avatar="")
 
 
 def idle():
@@ -452,7 +468,7 @@ def night():
 
 if __name__ == "__main__":
     try:
-        {"info": info, "brightness": lambda: brightness(*sys.argv[2:]), "set-avatar": lambda: set_avatar(sys.argv[2]), "notification-owner": notification_owner, "night": night, "idle": idle, "pair": lambda: pair(sys.argv[2]),
+        {"info": info, "brightness": lambda: brightness(*sys.argv[2:]), "set-avatar": lambda: set_avatar(sys.argv[2]), "remove-avatar": remove_avatar, "notification-owner": notification_owner, "night": night, "idle": idle, "pair": lambda: pair(sys.argv[2]),
          "bluetooth": lambda: bluetooth(*sys.argv[2:4])}[sys.argv[1]]()
     except Exception as error:
         emit(error=str(error))
