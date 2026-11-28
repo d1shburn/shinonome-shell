@@ -854,7 +854,6 @@ FocusScope {
         id: feed
         readonly property var notices: Inbox.entries
         width: parent.width
-        spacing: 7
         ListModel { id: noticeItems }
         function reconcile() {
             const ids = notices.map(entry => entry.id)
@@ -878,7 +877,7 @@ FocusScope {
                 property bool appeared: false
                 readonly property bool removing: Inbox.removingIds.includes(entryId)
                 width: feed.width
-                height: removing || !appeared ? 0 : heading.height
+                height: removing || !appeared ? 0 : heading.height + 7
                 opacity: removing || !appeared ? 0 : 1
                 Component.onCompleted: Qt.callLater(() => { if (notice) notice.appeared = true })
                 clip: true

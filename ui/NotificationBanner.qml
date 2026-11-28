@@ -53,7 +53,13 @@ Column {
                 shown = entry
                 remaining = 1
                 lifetime.start()
-                if (hover.hovered) lifetime.pause()
+                updatePause()
+            }
+
+            function updatePause() {
+                if (hover.hovered || card.dragging || card.expanded) {
+                    if (lifetime.running && !lifetime.paused) lifetime.pause()
+                } else if (lifetime.paused) lifetime.resume()
             }
 
             onEntryChanged: {
@@ -90,16 +96,14 @@ Column {
                 actions: Inbox.entries.find(notice => notice.id === row.entryId)?.actions ?? []
                 banner: true
                 timeRemaining: row.remaining
-                opacity: row.reveal
+                reveal: row.reveal
                 enabled: !!row.entry && row.reveal > 0
-                onDismissed: stack.dismissed(row.entryId)
+                onDismissed: Inbox.dismiss(Inbox.entries.find(notice => notice.id === row.entryId))
+                onDraggingChanged: row.updatePause()
+                onExpandedChanged: row.updatePause()
                 HoverHandler {
                     id: hover
-                    onHoveredChanged: {
-                        if (!row.entry || !row.mounted) return
-                        if (hovered) lifetime.pause()
-                        else if (lifetime.paused) lifetime.resume()
-                    }
+                    onHoveredChanged: row.updatePause()
                 }
             }
         }

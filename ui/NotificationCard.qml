@@ -16,6 +16,48 @@ Rectangle {
     onEntryChanged: expanded = false
     function toggleActions() { if (actions.length) expanded = !expanded }
     signal dismissed()
+    property real reveal: 1
+    property real swipeX: 0
+    property real swipeVelocity: 0
+    readonly property bool dragging: swipe.active
+    opacity: reveal * Math.max(0, 1 - Math.abs(swipeX) / Math.max(1, width * 0.8))
+    transform: Translate { x: card.swipeX }
+    function finishSwipe() {
+        const flicked = Math.abs(swipeX) > 24 && swipeVelocity * Math.sign(swipeX) > 650
+        if (Math.abs(swipeX) >= width * 0.32 || flicked) {
+            fly.to = Math.sign(swipeX) * (width + 24)
+            fly.start()
+        } else snap.start()
+    }
+    NumberAnimation {
+        id: snap
+        target: card; property: "swipeX"; to: 0
+        duration: 185; easing.type: Easing.OutCubic
+    }
+    NumberAnimation {
+        id: fly
+        target: card; property: "swipeX"
+        duration: 165; easing.type: Easing.InCubic
+        onFinished: card.dismissed()
+    }
+    DragHandler {
+        id: swipe
+        target: null
+        yAxis.enabled: false
+        enabled: !fly.running
+        onActiveTranslationChanged: if (active) {
+            card.swipeX = activeTranslation.x
+            card.swipeVelocity = centroid.velocity.x
+        }
+        onActiveChanged: {
+            if (active) { snap.stop(); card.swipeVelocity = 0 }
+            else card.finishSwipe()
+        }
+        onCanceled: {
+            fly.stop()
+            snap.restart()
+        }
+    }
 
     readonly property string body: Inbox.plainBody(entry?.body).replace(/\s+/g, " ").trim()
     readonly property bool urgent: entry?.urgency === NotificationUrgency.Critical
@@ -57,6 +99,7 @@ Rectangle {
     activeFocusOnTab: !banner && enabled
     Keys.onReturnPressed: event => { if (!event.isAutoRepeat) toggleActions() }
     Keys.onEnterPressed: event => { if (!event.isAutoRepeat) toggleActions() }
+    Keys.onDeletePressed: dismissed()
     Keys.onSpacePressed: event => { if (!event.isAutoRepeat) toggleActions() }
 
     HitArea {
@@ -150,16 +193,4 @@ Rectangle {
         }
     }
 
-    HitArea {
-        id: close
-        anchors.right: parent.right; anchors.rightMargin: 8
-        y: 8; width: 32; height: 32
-        description: card.banner ? "Close banner" : "Dismiss notification"
-        circle: 30
-        activeFocusOnTab: !card.banner
-        Keys.onReturnPressed: event => { if (!event.isAutoRepeat) card.dismissed() }
-        Keys.onSpacePressed: event => { if (!event.isAutoRepeat) card.dismissed() }
-        onClicked: card.dismissed()
-        Icon { anchors.centerIn: parent; name: "close"; size: 17; tint: close.hovered || close.activeFocus ? Theme.ink : Theme.muted }
-    }
 }
