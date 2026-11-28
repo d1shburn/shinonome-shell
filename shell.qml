@@ -51,7 +51,7 @@ ShellRoot {
     function isDrawer(name) { return name === "clipboard" || name === "wallpapers" || name === "launcher" || name === "screenshot" }
     function panelFor(name) {
         if (isDrawer(name)) return name
-        if (name === "calendar" || name === "resources" || name === "audio" || name === "media") return name
+        if (name === "notes" || name === "calendar" || name === "resources" || name === "audio" || name === "media") return name
         return name === "control-center" || name === "notifications" || radioFor(name) ? "control-center" : ""
     }
     function radioFor(name) { return name === "wifi" || name === "bluetooth" ? name : "" }
@@ -337,24 +337,25 @@ ShellRoot {
                         showCard: root.activeWindow === window && !Screenshot.selecting && !Screenshot.capturing
                     readonly property bool docked: root.isDrawer(root.panel)
                     readonly property bool screenshotMode: root.panel === "screenshot"
-                    anchorRight: docked ? (width + cardWidth) / 2 : window.margins.left + (root.panel === "calendar"
+                    readonly property bool notesMode: root.panel === "notes"
+                    anchorRight: docked || notesMode ? (width + cardWidth) / 2 : window.margins.left + (root.panel === "calendar"
                         ? bar.clockCenter + cardWidth / 2 : root.panel === "resources"
                             ? bar.resourcesCenter + cardWidth / 2 : root.panel === "audio"
                                 ? bar.audioCenter + cardWidth / 2 : root.panel === "media"
                                     ? bar.mediaCenter + cardWidth / 2 : bar.width - bar.inset)
-                    anchorBottom: docked
+                    anchorBottom: notesMode ? (height - cardHeight) / 2 : docked
                         ? height - (screenshotMode ? screenshotPanel.implicitHeight : drawer.implicitHeight) - 14
                         : window.margins.top + bar.height + (root.panel === "calendar" ? 8 : 10)
-                    cardWidth: screenshotMode ? screenshotPanel.implicitWidth : docked ? drawer.implicitWidth : root.panel === "calendar" ? calendar.implicitWidth : root.panel === "resources" ? resources.implicitWidth
+                    cardWidth: notesMode ? Math.min(880, width - 28) : screenshotMode ? screenshotPanel.implicitWidth : docked ? drawer.implicitWidth : root.panel === "calendar" ? calendar.implicitWidth : root.panel === "resources" ? resources.implicitWidth
                         : root.panel === "audio" ? audioPanel.implicitWidth : root.panel === "media" ? mediaPanel.implicitWidth : controls.implicitWidth
-                    cardHeight: screenshotMode ? Math.min(screenshotPanel.implicitHeight, Math.max(0, height - 26))
+                    cardHeight: notesMode ? Math.min(594, Math.max(0, height - 28)) : screenshotMode ? Math.min(screenshotPanel.implicitHeight, Math.max(0, height - 26))
                         : docked ? Math.min(drawer.implicitHeight, Math.max(0, height - 26)) : root.panel === "calendar"
                         ? Math.min(calendar.implicitHeight, Math.max(0, height - anchorBottom - 8))
                         : Math.min(root.panel === "resources" ? resources.implicitHeight
                             : root.panel === "audio" ? audioPanel.implicitHeight
                             : root.panel === "media" ? mediaPanel.implicitHeight : height,
                             Math.max(0, height - anchorBottom - 15))
-                    cardOrigin: docked ? Item.Bottom : root.panel === "calendar" ? Item.Top : Item.TopRight
+                    cardOrigin: notesMode ? Item.Center : docked ? Item.Bottom : root.panel === "calendar" ? Item.Top : Item.TopRight
                     onDismissRequested: root.dismiss()
 
                     QuickDrawer {
@@ -409,6 +410,25 @@ ShellRoot {
                         enabled: visible
                         anchors.fill: parent
                         visible: root.panel === "resources"
+                    }
+                    Loader {
+                        id: notesLoader
+                        anchors.fill: parent
+                        visible: overlay.notesMode
+                        active: visible && (overlay.showCard || overlay.reveal > 0) && overlay.active
+                        asynchronous: true
+                        source: "ui/NotesPanel.qml"
+                        Binding {
+                            target: notesLoader.item
+                            property: "opened"
+                            value: overlay.open && overlay.showCard
+                            when: !!notesLoader.item
+                        }
+                    }
+                    Rectangle {
+                        anchors.fill: parent; radius: 24
+                        visible: notesLoader.visible && notesLoader.status === Loader.Loading
+                        color: Theme.surface
                     }
                     CalendarPanel {
                         id: calendar

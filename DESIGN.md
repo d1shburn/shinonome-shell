@@ -57,6 +57,10 @@ Clipboard history holds text in memory and supports search, restoring, pinning a
 
 Print opens a bottom-centered capture chooser with keyboard navigation. The screen recording card reveals audio choices or stops an active recording. Screenshots use a full-output area selector followed by a rounded preview with Copy and Save actions; Ctrl+C and Ctrl+S remain available without on-screen hints, and a completed action closes the overlay. Files are saved to the XDG Pictures directory under `Screenshots`. Recording captures the current display into the XDG Videos directory under `Recordings` and exposes a pulsing stop indicator in the connectivity group. The color picker is available through IPC and `Super+Shift+C`, copies a sampled HEX value, and confirms through the shell notification system. Shell-owned notification banners use one restrained shared sound.
 
+## Notes
+
+The `notes` menu opens a centered two-pane editor. It loads on demand, searches local notes by title and content, and stores formatted notes independently of calendar reminders in the Shinonome Shell XDG data directory. Use Ctrl+S to save immediately or leave the editor to save automatically.
+
 ## Session lock
 
 Super+L and the Control Center lock action call the shell's `session lock` IPC route. Quickshell creates an ext-session-lock surface on each output using the current wallpaper. The lock and SDDM screens share a horizontal composition: large clock and date beside an elevated authentication card containing a password field. Unlocking uses Gentoo's `system-auth` PAM service.
