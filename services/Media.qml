@@ -9,6 +9,7 @@ Singleton {
     readonly property var player: Mpris.players.values.find(p => p.isPlaying) ?? Mpris.players.values[0] ?? null
     readonly property string title: player?.trackTitle ?? ""
     readonly property string artist: player?.trackArtist ?? ""
+    readonly property string album: String(player?.metadata["xesam:album"] ?? "")
     readonly property string artwork: player?.trackArtUrl ?? ""
     readonly property bool playing: player?.isPlaying ?? false
     readonly property string resource: String(player?.metadata["xesam:url"] ?? "")
@@ -74,18 +75,22 @@ Singleton {
 
     function lookup() {
         if (!player || !readerReady) return
-        const query = JSON.stringify({serial, title, artist, url: resource, embedded, duration})
+        const metadata = {title, artist, album, url: resource, embedded, duration}
+        const query = JSON.stringify(metadata)
         if (lastQuery === query) return
         lastQuery = query
-        reader.write(query + "\n")
+        metadata.serial = ++serial
+        reader.write(JSON.stringify(metadata) + "\n")
     }
     onTrackChanged: {
         ++serial
+        lastQuery = ""
         lines = []
         Qt.callLater(lookup)
     }
     onResourceChanged: Qt.callLater(lookup)
     onEmbeddedChanged: Qt.callLater(lookup)
+    onAlbumChanged: Qt.callLater(lookup)
     onDurationChanged: if (!lines.length) Qt.callLater(lookup)
 
     Process {

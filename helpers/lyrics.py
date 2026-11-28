@@ -1,12 +1,17 @@
 """Resolve synchronized lyrics locally. Requests and replies are newline-delimited JSON."""
 import ctypes
+import hashlib
 import json
 import math
 import os
 import re
 import select
+import tempfile
+import time
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.error import HTTPError
+from urllib.parse import unquote, urlencode, urlsplit
+from urllib.request import Request, urlopen
 
 STAMP = re.compile(r"\[(\d+):(\d{2}(?:[.:]\d{1,3})?)\]")
 OFFSET = re.compile(r"\[offset:\s*([+-]?\d+)\s*\]", re.I)
@@ -100,6 +105,61 @@ def normalized(text):
 class Library:
     def __init__(self):
         self.files = {}
+        self.retries = {}
+        self.online_after = 0
+
+    def online(self, request):
+        title, artist = request["title"].strip(), request["artist"].strip()
+        duration = round(request["duration"])
+        if not title or not artist or not 1 <= duration <= 3600:
+            return []
+        params = {"track_name": title, "artist_name": artist, "duration": duration}
+        if request.get("album"):
+            params["album_name"] = request["album"]
+        query = urlencode(params)
+        key = hashlib.sha256(query.encode()).hexdigest()
+        path = CACHE / "lrclib" / (key + ".lrc")
+        try:
+            return parse_lrc(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError):
+            pass
+        now = time.monotonic()
+        if os.environ.get("SHINONOME_ONLINE_LYRICS") == "0" or now < self.online_after:
+            return []
+        self.retries = {track: retry for track, retry in self.retries.items() if retry > now}
+        if key in self.retries:
+            return []
+        self.retries[key] = now + 300
+        headers = {"User-Agent": "Shinonome Shell/1 (https://github.com/d1shburn/shinonome-shell)"}
+        try:
+            with urlopen(Request("https://lrclib.net/api/get?" + query, headers=headers), timeout=4) as response:
+                payload = response.read(2_000_001)
+            result = json.loads(payload) if len(payload) <= 2_000_000 else {}
+        except HTTPError as error:
+            if error.code == 429:
+                delay = error.headers.get("Retry-After", "")
+                self.online_after = now + (int(delay) if delay.isdecimal() else 60)
+            error.close()
+            return []
+        except (OSError, ValueError):
+            return []
+        lrc = result.get("syncedLyrics") if isinstance(result, dict) else None
+        lines = parse_lrc(lrc) if isinstance(lrc, str) else []
+        if any(row[2] for row in lines):
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as output:
+                    temporary = Path(output.name)
+                    try:
+                        output.write(lrc)
+                        output.close()
+                        temporary.replace(path)
+                    finally:
+                        temporary.unlink(missing_ok=True)
+            except OSError:
+                pass
+            return lines
+        return []
 
     def cached(self, request):
         wanted = normalized(request["title"]), normalized(request["artist"])
@@ -199,8 +259,10 @@ def serve():
     request = None
     previous = None
     pending = b""
+    lookup_at = None
     while True:
-        ready, _, _ = select.select(inputs, [], [])
+        timeout = None if lookup_at is None else max(0, lookup_at - time.monotonic())
+        ready, _, _ = select.select(inputs, [], [], timeout)
         if fd in ready:
             os.read(fd, 65536)
             refresh()
@@ -215,6 +277,7 @@ def serve():
                     candidate = json.loads(entry)
                     if isinstance(candidate, dict):
                         request = candidate
+                        lookup_at = time.monotonic() + 0.5
                 except (UnicodeError, ValueError):
                     continue
             if not entries and fd not in ready:
@@ -223,6 +286,13 @@ def serve():
             continue
         try:
             lines = library.resolve(request)
+            if lines:
+                lookup_at = None
+            elif lookup_at is not None and time.monotonic() >= lookup_at:
+                lookup_at = None
+                lines = library.online(request)
+            elif previous is not None and previous["serial"] == request.get("serial"):
+                continue
         except (OSError, TypeError, ValueError, KeyError, OverflowError):
             lines = []
         reply = {"serial": request.get("serial"), "lines": lines}
