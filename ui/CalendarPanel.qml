@@ -8,7 +8,7 @@ FocusScope {
     required property date today
     implicitWidth: 460
     property bool notesOpen: false
-    implicitHeight: notesOpen ? 730 : 459
+    implicitHeight: viewport.contentHeight
     Behavior on implicitHeight { NumberAnimation { duration: 185; easing.type: Easing.OutCubic } }
     focus: true
     clip: true
@@ -119,6 +119,7 @@ FocusScope {
         anchors.fill: parent
         contentWidth: width; contentHeight: layout.y + layout.height + 18
         boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
         flickableDirection: Flickable.VerticalFlick
         Column {
             id: layout
