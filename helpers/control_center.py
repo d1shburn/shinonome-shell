@@ -39,16 +39,37 @@ def notification_owner():
     emit(available=not notification_bus().name_has_owner("org.freedesktop.Notifications"))
 
 
+def backlight_value(path):
+    try:
+        return int((path / "actual_brightness").read_text())
+    except (OSError, ValueError):
+        return int((path / "brightness").read_text())
+
+
 def backlight():
     for path in sorted(Path("/sys/class/backlight").glob("*")):
         try:
             maximum = int((path / "max_brightness").read_text())
-            value = int((path / "brightness").read_text())
+            value = backlight_value(path)
             if maximum > 0:
-                return {"id": path.name, "value": value, "max": maximum}
+                return {"kind": "backlight", "id": path.name, "value": value, "max": maximum}
         except (OSError, ValueError):
             continue
     return None
+
+
+def ddc_command(bus, *args):
+    return subprocess.run(["ddcutil", "--bus", bus, *args], capture_output=True, text=True,
+                          env={**os.environ, "LC_ALL": "C"}, timeout=6, check=True).stdout
+
+
+def ddc_level(bus):
+    output = ddc_command(bus, "getvcp", "10", "--brief")
+    level = re.search(r"\bVCP\s+10\s+C\s+(\d+)\s+(\d+)\b", output)
+    if not level or int(level[2]) <= 0:
+        raise RuntimeError("This display did not report a brightness level.")
+    return {"kind": "ddc", "id": bus, "name": "External display",
+            "value": int(level[1]), "max": int(level[2])}
 
 
 def ddc_device():
@@ -56,21 +77,37 @@ def ddc_device():
         return None
     try:
         detected = subprocess.run(["ddcutil", "detect", "--brief"], capture_output=True,
-                                  text=True, timeout=5, check=True).stdout
+                                  env={**os.environ, "LC_ALL": "C"}, text=True, timeout=6, check=True).stdout
     except (OSError, subprocess.SubprocessError):
         return None
-    match = re.search(r"^Display\s+(\d+)\s*$", detected, re.MULTILINE)
-    display = match.group(1) if match else "1"
+    for bus in re.findall(r"^Display \d+\s*\n\s*I2C bus:\s*/dev/i2c-(\d+)", detected, re.MULTILINE):
+        try:
+            return ddc_level(bus)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            continue
+    return None
+
+
+def brightness(kind, device, target=None):
     try:
-        output = subprocess.run(["ddcutil", "--display", display, "getvcp", "10", "--brief"],
-                                capture_output=True, text=True, timeout=4, check=True).stdout
-    except (OSError, subprocess.SubprocessError):
-        return None
-    value = re.search(r"\bVCP\s+10\s+C\s+(\d+)\s+(\d+)\b", output)
-    if not value or int(value.group(2)) <= 0:
-        return None
-    return {"kind": "ddc", "id": display, "name": "External display",
-            "value": int(value.group(1)), "max": int(value.group(2))}
+        if kind == "ddc":
+            if target is not None:
+                ddc_command(device, "--noverify", "setvcp", "10", target)
+            emit(brightness=ddc_level(device))
+        else:
+            if target is not None:
+                subprocess.run(["gdbus", "call", "--system", "--dest", "org.freedesktop.login1",
+                                "--object-path", "/org/freedesktop/login1/session/auto", "--method",
+                                "org.freedesktop.login1.Session.SetBrightness", "backlight", device, target],
+                               capture_output=True, text=True, timeout=5, check=True)
+            path = Path("/sys/class/backlight") / device
+            emit(brightness={"kind": "backlight", "id": device, "max": int((path / "max_brightness").read_text()),
+                              "value": backlight_value(path)})
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        detail = getattr(error, "stderr", None) or str(error)
+        print(detail.strip(), file=sys.stderr)
+        denied = re.search(r"permission denied|access denied|accessdenied|operation not permitted", detail, re.I)
+        emit(error="Brightness access was denied." if denied else "Could not read or set display brightness.")
 
 
 def info():
@@ -415,7 +452,7 @@ def night():
 
 if __name__ == "__main__":
     try:
-        {"info": info, "set-avatar": lambda: set_avatar(sys.argv[2]), "notification-owner": notification_owner, "night": night, "idle": idle, "pair": lambda: pair(sys.argv[2]),
+        {"info": info, "brightness": lambda: brightness(*sys.argv[2:]), "set-avatar": lambda: set_avatar(sys.argv[2]), "notification-owner": notification_owner, "night": night, "idle": idle, "pair": lambda: pair(sys.argv[2]),
          "bluetooth": lambda: bluetooth(*sys.argv[2:4])}[sys.argv[1]]()
     except Exception as error:
         emit(error=str(error))

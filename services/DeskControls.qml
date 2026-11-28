@@ -101,11 +101,18 @@ Singleton {
     Component.onCompleted: refresh()
     FileView {
         id: backlightLevel
-        path: root.light && root.light.kind !== "ddc" ? "/sys/class/backlight/" + root.light.id + "/brightness" : ""
+        readonly property string directory: root.light?.kind === "backlight" ? "/sys/class/backlight/" + root.light.id : ""
+        property bool useActual: true
+        path: directory ? directory + (useActual ? "/actual_brightness" : "/brightness") : ""
+        onDirectoryChanged: useActual = true
+        onLoadFailed: if (useActual) useActual = false
         onLoaded: {
             const value = Number(text().trim())
-            if (path && Number.isFinite(value) && !brightness.running && !brightnessDelay.running)
+            if (path && Number.isFinite(value) && !brightness.running && !brightnessDelay.running) {
+                if (root.light.value !== value)
+                    root.light = Object.assign({}, root.light, {value})
                 root.lightValue = value
+            }
         }
     }
     Timer {
@@ -277,35 +284,49 @@ Singleton {
 
     function setBrightness(relative) {
         if (!light || lightValue < 0) return
-        lightValue = Math.max(1, Math.round(relative * light.max))
+        lightValue = Math.max(light.kind === "ddc" ? 0 : 1, Math.round(relative * light.max))
         brightnessDelay.restart()
     }
     Timer {
         id: brightnessDelay
-        // DDC/CI is a slow hardware bus. Coalesce slider motion instead of
-        // issuing a monitor transaction for every pointer update.
         interval: root.light?.kind === "ddc" ? 260 : 90
         onTriggered: {
             if (brightness.running) { restart(); return }
             if (!root.light) return
-            if (root.light.kind === "ddc")
-                brightness.exec(["ddcutil", "--noverify", "--sleep-multiplier", "0.3",
-                    "--disable-watch-displays", "--display", root.light.id,
-                    "setvcp", "10", String(root.lightValue)])
-            else brightness.exec(["gdbus", "call", "--system", "--dest", "org.freedesktop.login1",
-                "--object-path", "/org/freedesktop/login1/session/auto", "--method",
-                "org.freedesktop.login1.Session.SetBrightness", "backlight", root.light.id, String(root.lightValue)])
+            brightness.writing = true
+            brightness.exec([root.python, root.helper, "brightness", root.light.kind, root.light.id, String(root.lightValue)])
+        }
+    }
+    Timer {
+        interval: 3200
+        repeat: true
+        triggeredOnStart: true
+        running: root.opened && root.light?.kind === "ddc"
+        onTriggered: {
+            if (brightness.running || brightnessDelay.running) return
+            brightness.writing = false
+            brightness.exec([root.python, root.helper, "brightness", "ddc", root.light.id])
         }
     }
     Process {
         id: brightness
-        onExited: code => {
-            if (code !== 0) {
-                root.lightValue = -1
-                root.report("Brightness access was denied.")
+        property bool writing: false
+        stdout: SplitParser {
+            onRead: line => {
+                const result = JSON.parse(line)
+                if (result.brightness) {
+                    root.light = result.brightness
+                    if (!brightnessDelay.running) root.lightValue = root.light.value
+                } else if (brightness.writing && result.error) {
+                    if (!brightnessDelay.running) root.lightValue = root.light?.value ?? -1
+                    root.report(result.error)
+                }
             }
-            // Never reprobe DDC after an error: a missing /dev/i2c node or a
-            // sleeping display may block the monitor bus for several seconds.
+        }
+        onExited: code => {
+            if (!code || !writing) return
+            if (!brightnessDelay.running) root.lightValue = root.light?.value ?? -1
+            root.report("Could not update display brightness.")
         }
     }
     Process {
