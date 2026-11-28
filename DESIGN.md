@@ -41,7 +41,7 @@ The level OSD appears below the center of the top bar on the focused output. It 
 
 Both windows share layer-shell transitions, Escape, and outside dismissal. The `menu` IPC target provides `open`, `close` and `toggle` for `control-center` and `calendar`. The `wifi` and `bluetooth` identifiers open Control Center at their lists. The `notifications` identifier focuses the inbox. For example, `shinonome-shell ipc call menu toggle calendar`.
 
-The inbox and upper-right banners share a notification card. Up to four banners stack below the top bar on the output where the stack opened. Each card has an independent timeout shown by its bottom progress bar. Hover pauses that card's countdown. Clicking a card opens the inbox, and closing the banner keeps the message in the inbox. The inbox uses text controls for Clear and Do Not Disturb. Do Not Disturb suppresses banners while the inbox continues receiving.
+The inbox and upper-right banners share a notification card. Up to four banners stack below the top bar on the output where the stack opened. A perimeter stroke shows each timed banner’s remaining lifetime and pauses with the countdown during hover, dragging or action expansion. Click a card to reveal application actions. Swipe horizontally to dismiss a notification. Expiring banners remain in the inbox. The inbox uses text controls for Clear and Do Not Disturb. Do Not Disturb suppresses banners while the inbox continues receiving.
 
 Set `SHINONOME_NOTIFICATIONS=1` to enable the native receiver. It claims the session notification name when it is free. Individual dismissal and clear-all use the native notification lifecycle.
 

@@ -111,7 +111,7 @@ Singleton {
             id: notice.id, appName: notice.appName, summary: notice.summary, body: notice.body,
             desktopEntry: notice.desktopEntry, appIcon: notice.appIcon, image: notice.image,
             urgency: notice.urgency,
-            duration: notice.expireTimeout > 0 ? Math.max(1500, Math.min(15000, notice.expireTimeout * 1000))
+            duration: notice.expireTimeout === 0 ? 0 : notice.expireTimeout > 0 ? Math.max(1500, Math.min(15000, notice.expireTimeout * 1000))
                 : notice.urgency === NotificationUrgency.Critical ? 8500 : 5200
         }
         const duplicate = banners.some(entry => entry.id === next.id)

@@ -182,15 +182,10 @@ Rectangle {
         }
     }
 
-    Rectangle {
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 15; bottomMargin: 10 }
-        height: 2; radius: 1
-        color: Theme.raised
-        visible: card.banner
-        Rectangle {
-            width: parent.width * card.timeRemaining; height: parent.height; radius: parent.radius
-            color: Theme.primary
-        }
+    TimeoutOutline {
+        anchors.fill: parent
+        visible: card.banner && (card.entry?.duration ?? 0) > 0
+        progress: card.timeRemaining
+        cornerRadius: card.radius
     }
-
 }

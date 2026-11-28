@@ -52,7 +52,7 @@ Column {
                 if (!entry || !mounted) return
                 shown = entry
                 remaining = 1
-                lifetime.start()
+                if (entry.duration > 0) lifetime.start()
                 updatePause()
             }
 
