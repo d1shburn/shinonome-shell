@@ -5,8 +5,7 @@ import "../services"
 
 Surface {
     id: root
-    color: Theme.mix(Theme.mediaSurface, Theme.mediaHover, mediaHit.pressed ? 0.66 : mediaHit.hovered ? 0.45 : 0)
-    radius: 13
+    color: Theme.mix(Theme.low, Theme.hover, mediaHit.pressed ? 0.78 : mediaHit.hovered ? 0.53 : 0)
     signal menuRequested()
     readonly property bool transportVisible: !!Media.player && width >= 128
     readonly property bool levelsVisible: transportVisible && width >= 170
@@ -18,7 +17,7 @@ Surface {
         clip: true
         Rectangle {
             anchors.fill: parent
-            color: Theme.mediaHover
+            color: Theme.raised
         }
         Image {
             id: art
@@ -31,7 +30,7 @@ Surface {
         Icon {
             anchors.centerIn: parent
             visible: art.status !== Image.Ready
-            name: "music"; size: 15; tint: Theme.mediaText
+            name: "music"; size: 15; tint: Theme.muted
         }
         Shape {
             anchors.fill: parent
@@ -57,9 +56,9 @@ Surface {
                 y: (meter.height - height) / 2
                 antialiasing: true
                 width: 1.65; radius: width / 2
-                height: 2 + 14 * (Media.levels[index] || 0)
-                color: Theme.mediaAccent
-                opacity: Media.playing ? 1 : 0.43
+                height: 2 + 10 * (Media.levels[index] || 0)
+                color: Theme.primary
+                opacity: Media.playing ? 0.8 : 0.32
                 Behavior on height {
                     NumberAnimation { duration: Media.playing ? 42 : 185; easing.type: Easing.OutSine }
                 }
@@ -73,6 +72,8 @@ Surface {
         width: Math.max(0, (root.transportVisible ? transport.x - 7 : root.width - 7) - x)
         height: parent.height
         visible: width >= 23
+        fontSize: 12
+        textColor: Theme.ink
         artist: Media.artist
         track: Media.title
         playerName: Media.player?.identity ?? ""
@@ -96,8 +97,8 @@ Surface {
             Control {
                 width: 22; height: 24
                 icon: "previous"; iconSize: 14
-                feedbackColor: Theme.mediaHover
-                tint: actionable ? Theme.mediaText : Theme.mediaMuted
+                feedbackColor: Theme.hover
+                tint: actionable ? Theme.ink : Theme.muted
                 description: "Previous track"
                 actionable: (Media.player?.canGoPrevious ?? false) && root.transportVisible
                 onClicked: Media.player?.previous()
@@ -105,8 +106,8 @@ Surface {
             Control {
                 width: 26; height: 24
                 icon: Media.playing ? "pause" : "play"; iconSize: 15
-                feedbackColor: Theme.mediaHover
-                tint: actionable ? Theme.mediaAccent : Theme.mediaMuted
+                feedbackColor: Theme.hover
+                tint: actionable ? Theme.primary : Theme.muted
                 description: Media.playing ? "Pause" : "Play"
                 actionable: (Media.player?.canTogglePlaying ?? false) && root.transportVisible
                 onClicked: Media.player?.togglePlaying()
@@ -114,8 +115,8 @@ Surface {
             Control {
                 width: 22; height: 24
                 icon: "next"; iconSize: 14
-                feedbackColor: Theme.mediaHover
-                tint: actionable ? Theme.mediaText : Theme.mediaMuted
+                feedbackColor: Theme.hover
+                tint: actionable ? Theme.ink : Theme.muted
                 description: "Next track"
                 actionable: (Media.player?.canGoNext ?? false) && root.transportVisible
                 onClicked: Media.player?.next()

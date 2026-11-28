@@ -8,12 +8,12 @@ Item {
     required property string track
     required property string playerName
     property int fontSize: 13
+    property color textColor: Theme.mediaText
     readonly property real budget: Math.max(1, width - 2)
-    property var metadataPages: []
+    readonly property string metadata: [track, artist].map(value => value.replace(/\s+/g, " ").trim())
+        .filter(Boolean).join(" · ") || playerName.replace(/\s+/g, " ").trim() || "No media"
     property var cues: []
-    readonly property string caption: cueIndex >= 0 ? cues[cueIndex]?.[1] ?? ""
-        : metadataPages[page] || metadataPages[0] || ""
-    property int page: 0
+    readonly property string caption: cues[cueIndex]?.[1] ?? ""
     property int cueIndex: -1
     property string shownText: ""
     property string outgoingText: ""
@@ -113,8 +113,6 @@ Item {
     }
 
     function rebuild() {
-        const metadata = [artist.trim(), track.trim()].filter(Boolean).join(" · ") || playerName.trim() || "No media"
-        metadataPages = paginate(metadata, budget).map(part => part.text)
         cues = Media.hasTimeline && visible ? buildCues(budget, Media.lines, Media.duration) : []
         refreshCue()
     }
@@ -143,12 +141,8 @@ Item {
         if (blend === 0) fade.start()
     }
     onCaptionChanged: Qt.callLater(present)
-    onMetadataPagesChanged: page = 0
     onBudgetChanged: Qt.callLater(rebuild)
     onVisibleChanged: Qt.callLater(rebuild)
-    onArtistChanged: Qt.callLater(rebuild)
-    onTrackChanged: Qt.callLater(rebuild)
-    onPlayerNameChanged: Qt.callLater(rebuild)
     Component.onCompleted: Qt.callLater(rebuild)
     Connections {
         target: Media
@@ -164,11 +158,6 @@ Item {
         function onPositionChanged() { root.refreshCue() }
     }
     Timer { id: cueTimer; onTriggered: root.refreshCue() }
-    Timer {
-        interval: 2700; repeat: true
-        running: root.visible && root.cueIndex < 0 && root.metadataPages.length > 1
-        onTriggered: root.page = (root.page + 1) % root.metadataPages.length
-    }
     NumberAnimation {
         id: fade
         target: root; property: "blend"; to: 1
@@ -180,18 +169,62 @@ Item {
         width: root.width; height: root.height
         font.pixelSize: root.fontSize
         elide: Text.ElideNone
-        color: Theme.mediaText
+        color: root.textColor
     }
-    Caption {
-        text: root.outgoingText
-        visible: text.length > 0
-        y: -root.height * 0.5 * root.blend
-        opacity: 1 - root.blend
+    Item {
+        anchors.fill: parent
+        visible: root.caption.length > 0
+        Caption {
+            text: root.outgoingText
+            visible: text.length > 0
+            y: -root.height * 0.5 * root.blend
+            opacity: 1 - root.blend
+        }
+        Caption {
+            id: incoming
+            text: root.shownText
+            y: root.height * 0.5 * (1 - root.blend)
+            opacity: root.blend
+        }
     }
-    Caption {
-        id: incoming
-        text: root.shownText
-        y: root.height * 0.5 * (1 - root.blend)
-        opacity: root.blend
+    Row {
+        id: strip
+        spacing: 24
+        visible: root.caption.length === 0
+        readonly property bool overflows: metadataLabel.width > root.width
+        readonly property real travel: metadataLabel.width + spacing
+
+        function resetScroll() {
+            scroll.stop()
+            x = 0
+            if (visible && overflows) scroll.start()
+        }
+
+        onVisibleChanged: Qt.callLater(resetScroll)
+        onOverflowsChanged: Qt.callLater(resetScroll)
+        onTravelChanged: Qt.callLater(resetScroll)
+
+        Caption {
+            id: metadataLabel
+            width: implicitWidth
+            text: root.metadata
+            onTextChanged: Qt.callLater(strip.resetScroll)
+        }
+        Caption {
+            visible: strip.overflows
+            width: metadataLabel.width
+            text: metadataLabel.text
+        }
+        SequentialAnimation {
+            id: scroll
+            loops: Animation.Infinite
+            PauseAnimation { duration: 1000 }
+            NumberAnimation {
+                target: strip; property: "x"
+                from: 0; to: -strip.travel
+                duration: Math.round(strip.travel * 1000 / 36)
+            }
+            PropertyAction { target: strip; property: "x"; value: 0 }
+        }
     }
 }

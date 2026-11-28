@@ -6,7 +6,7 @@ Shinonome Shell has a top bar, Control Center, calendar, and bottom drawers.
 
 A 42 logical-pixel rail sits 4 pixels below the top and 6 pixels inside each side. Its outer radius is 15 pixels. JetBrainsMono Nerd Font labels share one baseline with Material Symbols Rounded glyphs. Nine compact workspace dots sit at the far left, replacing the former star and window identity block. The active workspace is a softly elongated, fully filled Matugen accent pill; inactive dots distinguish occupied from empty spaces without text labels.
 
-A cool Matugen tonal-spot palette supplies surface, hover, and text roles for the bar and menus. The current wallpaper supplies the dynamic accent and its matching foreground. The active numeric workspace uses the full opaque primary role. The media caption stays white over a neutral dark surface in both modes. Matugen uses a project-owned configuration, derives the accent when the wallpaper changes and falls back to the built-in palette.
+A cool Matugen tonal-spot palette supplies surface, hover, and text roles for the bar and menus. The current wallpaper supplies the dynamic accent and its matching foreground. The active numeric workspace uses the full opaque primary role. The bar’s media widget shares the clock’s surface and follows the current foreground and accent colors. Matugen uses a project-owned configuration, derives the accent when the wallpaper changes and falls back to the built-in palette.
 
 Standard icons use Qt native text rendering with no hinting at logical control sizes. The bundled Apache-licensed font is a subset of Google's upstream Material Symbols Rounded, preserving its variable axes and retaining only glyphs used by the shell. Static icons use optical size 24, regular weight, and grade -25 in dark mode or 0 in light mode. Animated rotation uses Qt text rendering. The four-point star is a Unicode glyph and shares the Icon component.
 
@@ -14,7 +14,7 @@ The compact media widget (300 logical pixels normally) sits immediately to the l
 
 Clicking the media surface opens a 540-pixel Now Playing panel aligned beneath it. The panel combines prominent artwork, the live symmetric spectrum, track metadata, synchronized lyric fragments, progress and independent transport controls. It reuses the bar's local lyric timeline and MPRIS player instead of starting another worker.
 
-The active workspace pill slides between nine dot positions in 165 ms. Hover fades in about 100 ms. Playback controls use the same rounded hover fill on the media surface. The connectivity group highlights as one surface. Gauges ease between two-second samples. The lyric viewport has a fixed width. Each output measures and paginates white subtitles to the width of its media widget. Captions rise through a 205 ms crossfade, and oversized tokens split rather than elide. Longer metadata uses the same fixed viewport.
+The active workspace pill slides between nine dot positions in 165 ms. Hover fades in about 100 ms. Playback controls use the same rounded hover fill on the media surface. The connectivity group highlights as one surface. Gauges ease between two-second samples. The lyric viewport has a fixed width. Each output measures and paginates subtitles to the width of its media widget. Captions rise through a 205 ms crossfade, and oversized tokens split rather than elide. Track title and artist share one line in that viewport and scroll horizontally when they exceed its width.
 
 ## Runtime and interactions
 
