@@ -3,8 +3,10 @@
 
 import base64
 import binascii
+from concurrent.futures import ThreadPoolExecutor
 import contextlib
 import fcntl
+import http.client
 import ipaddress
 import json
 import os
@@ -14,13 +16,14 @@ import select
 import shutil
 import signal
 import socket
+import ssl
 import struct
 import subprocess
 import sys
 import tempfile
 import time
 from urllib.error import URLError
-from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from uuid import UUID, uuid4
 
@@ -368,6 +371,74 @@ def public_data(subscriptions):
     ]
 
 
+BOOTSTRAP_RESOLVERS = (
+    ("1.1.1.1", "one.one.one.one", "/dns-query"),
+    ("2606:4700:4700::1111", "one.one.one.one", "/dns-query"),
+    ("8.8.8.8", "dns.google", "/resolve"),
+    ("2001:4860:4860::8888", "dns.google", "/resolve"),
+)
+
+
+def bootstrap_socket(address, port, system, timeout):
+    family = socket.AF_INET6 if address.version == 6 else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        sock.settimeout(timeout)
+        if system:
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_MARK, BYPASS_MARK)
+        sock.connect((str(address), port))
+        return sock
+    except OSError:
+        sock.close()
+        raise
+
+
+def bootstrap_query(resolver, name, record_type, system, tls):
+    address, hostname, path = resolver
+    query = urlencode({"name": name + ".", "type": record_type})
+    try:
+        with bootstrap_socket(ipaddress.ip_address(address), 443, system, 2) as sock:
+            with tls.wrap_socket(sock, server_hostname=hostname) as secure:
+                secure.sendall((f"GET {path}?{query} HTTP/1.1\r\nHost: {hostname}\r\n"
+                                "Accept: application/dns-json\r\nConnection: close\r\n\r\n").encode("ascii"))
+                with http.client.HTTPResponse(secure) as response:
+                    response.begin()
+                    if response.status != 200:
+                        return ()
+                    result = json.loads(response.read(65536))
+        if result["Status"] != 0:
+            return ()
+        return tuple(ipaddress.ip_address(row["data"]) for row in result.get("Answer", [])
+                     if row["type"] == record_type)
+    except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError):
+        return ()
+
+
+def resolve_reality_server(host, port, system):
+    try:
+        return str(ipaddress.ip_address(host))
+    except ValueError:
+        pass
+    tls = ssl.create_default_context()
+    with ThreadPoolExecutor(max_workers=len(BOOTSTRAP_RESOLVERS) * 2) as pool:
+        queries = [pool.submit(bootstrap_query, resolver, host, record_type, system, tls)
+                   for resolver in BOOTSTRAP_RESOLVERS for record_type in (1, 28)]
+        addresses = list(dict.fromkeys(address for job in queries for address in job.result()))
+    if not addresses:
+        raise VpnError("Bootstrap DNS returned no usable address for the REALITY server.")
+    if len(addresses) == 1:
+        return str(addresses[0])
+    deadline = time.monotonic() + 3
+    for address in addresses:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        with contextlib.suppress(OSError):
+            with bootstrap_socket(address, port, system, min(0.65, remaining)):
+                return str(address)
+    raise VpnError("None of the resolved REALITY server addresses could be reached.")
+
+
 def xray_config(outbound, sock_port, password, system):
     tls = outbound["tls"]
     reality = tls["reality"]
@@ -378,16 +449,9 @@ def xray_config(outbound, sock_port, password, system):
                                   "shortId": reality["short_id"]}}
     if transport.get("type") == "grpc":
         stream["grpcSettings"] = {"serviceName": transport["service_name"]}
-    address = outbound["server"]
+    address = resolve_reality_server(outbound["server"], outbound["server_port"], system)
     if system:
         stream["sockopt"] = {"mark": BYPASS_MARK}
-        if "domain_resolver" in outbound:
-            try:
-                result = subprocess.run(["getent", "ahosts", address], env=ENV, text=True,
-                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=True)
-                address = str(ipaddress.ip_address(result.stdout.split()[0]))
-            except (IndexError, ValueError, subprocess.SubprocessError):
-                raise VpnError("Could not resolve the REALITY server address.") from None
     return {"log": {"loglevel": "none", "access": "none", "error": "none"},
             "inbounds": [{"protocol": "socks", "listen": "127.0.0.1", "port": sock_port,
                           "settings": {"auth": "password", "accounts": [{"user": "vpn", "pass": password}], "udp": True}}],
@@ -457,7 +521,7 @@ def latency(link):
                            cwd=directory, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=6, check=True)
             return round((time.monotonic() - start) * 1000)
-        except (OSError, VpnError, subprocess.SubprocessError):
+        except (OSError, subprocess.SubprocessError):
             return -1
         finally:
             terminate(relay, force=True)

@@ -108,6 +108,10 @@ Singleton {
                 try {
                     const result = JSON.parse(line)
                     if (result.id === root.probing) root.probeResult(result.id, result.latency)
+                    else if (result.error && root.probing) {
+                        root.error = result.error
+                        root.probeResult(root.probing, -1)
+                    }
                 } catch (_) {}
             }
         }
@@ -115,7 +119,7 @@ Singleton {
     }
     Timer {
         id: probeDeadline
-        interval: 11000
+        interval: 20000
         onTriggered: rtt.running = false
     }
 }
