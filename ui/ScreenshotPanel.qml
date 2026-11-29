@@ -98,7 +98,7 @@ FocusScope {
             CaptureChoice {
                 id: recordingChoice
                 width: screenshotChoice.width
-                symbol: Screenshot.recording ? "stop_circle" : "video"
+                symbol: "video"
                 activeRecording: Screenshot.recording
                 title: Screenshot.recording ? "Stop recording" : "Screen Recording"
                 subtitle: Screenshot.recording ? root.elapsed() + " elapsed"
@@ -273,8 +273,14 @@ FocusScope {
                 CaptureIcon {
                     anchors.centerIn: parent
                     anchors.horizontalCenterOffset: -1
-                    name: choice.symbol; tint: choice.activeRecording ? Theme.recordingAccent : Theme.primary
-                    size: choice.activeRecording ? 23 : 21
+                    name: choice.symbol; tint: Theme.primary
+                    visible: !choice.activeRecording
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 15; height: width; radius: 4
+                    color: Theme.recordingAccent
+                    visible: choice.activeRecording
                 }
             }
             Label {
