@@ -1,0 +1,20 @@
+#!/sbin/openrc-run
+
+description="Shinonome Shell system VPN"
+controller="/usr/libexec/shinonome-vpn"
+
+depend() {
+    after localmount net
+}
+
+start() {
+    ebegin "Starting Shinonome VPN"
+    "${controller}" start-service
+    eend $?
+}
+
+stop() {
+    ebegin "Stopping Shinonome VPN"
+    "${controller}" stop-service
+    eend $?
+}

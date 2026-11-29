@@ -1,9 +1,12 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Effects
 import "../services"
 
 Item {
     id: root
     required property string icon
+    property url iconSource: ""
     required property string description
     property string label: ""
     property color tint: Theme.ink
@@ -43,9 +46,21 @@ Item {
         spacing: 5
         Icon {
             name: root.icon; size: root.iconSize
-            visible: root.icon.length > 0
+            visible: root.icon.length > 0 && !root.iconSource.toString()
             anchors.verticalCenter: parent.verticalCenter
             tint: root.tint
+        }
+        Loader {
+            active: !!root.iconSource.toString()
+            visible: active
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: Image {
+                width: root.iconSize; height: root.iconSize
+                sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+                source: root.iconSource
+                layer.enabled: true
+                layer.effect: MultiEffect { colorization: 1; colorizationColor: root.tint }
+            }
         }
         Label {
             visible: root.label.length > 0

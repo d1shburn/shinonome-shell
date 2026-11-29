@@ -1,0 +1,603 @@
+#!/usr/bin/python3 -I
+"""Subscription storage and system TUN control for Shinonome Shell."""
+
+import base64
+import binascii
+import contextlib
+import fcntl
+import ipaddress
+import json
+import os
+from pathlib import Path
+import re
+import select
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.error import URLError
+from urllib.parse import parse_qsl, unquote, urlsplit
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
+from uuid import UUID, uuid4
+
+BACKEND = "/usr/bin/sing-box"
+CONTROLLER = "/usr/libexec/shinonome-vpn"
+SERVICE = "shinonome-vpn"
+SERVICE_FILE = Path("/etc/init.d") / SERVICE
+RUN = Path("/run/shinonome-vpn")
+PROFILE = RUN / "private" / "config.json"
+SESSION = RUN / "session.json"
+INTERFACE = "shinonome-vpn"
+NFT_TABLE = "sing-box"
+MAX_DOWNLOAD = 2 * 1024 * 1024
+MAX_LINK = 8192
+MAX_SERVERS = 2000
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}
+UNKNOWN = "Could not complete the VPN request."
+PROTOCOLS = {"vless": "VLESS", "vmess": "VMess", "trojan": "Trojan", "shadowsocks": "Shadowsocks"}
+
+
+class VpnError(Exception):
+    pass
+
+
+def atomic_json(path, value, mode=0o600):
+    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as handle:
+        temporary = Path(handle.name)
+        try:
+            os.fchmod(handle.fileno(), mode)
+            json.dump(value, handle, ensure_ascii=True)
+            handle.flush()
+            os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def load_json(path, default=None):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return default
+
+
+def decode64(value):
+    value = "".join(value.split())
+    return base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+
+
+def clean_label(value):
+    return "".join(ch for ch in str(value) if ch.isprintable()).strip()[:120]
+
+
+def endpoint(value):
+    if not isinstance(value, str) or not value or len(value) > 253:
+        raise ValueError()
+    try:
+        return str(ipaddress.ip_address(value))
+    except ValueError:
+        name = value.rstrip(".").encode("idna").decode().lower()
+        if not re.fullmatch(r"[a-z0-9-]+(?:\.[a-z0-9-]+)*", name):
+            raise ValueError() from None
+        return name
+
+
+def field(value, limit=4096):
+    if not isinstance(value, str) or len(value) > limit or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        raise ValueError()
+    return value
+
+
+def tls_options(options, security, host):
+    if security in ("", "none"):
+        return {}
+    if security not in ("tls", "reality"):
+        raise ValueError()
+    tls = {"enabled": True, "server_name": endpoint(options.get("sni") or host)}
+    alpn = options.get("alpn")
+    if alpn:
+        tls["alpn"] = [field(item.strip(), 32) for item in alpn.split(",")]
+    fingerprint = options.get("fp") or ("chrome" if security == "reality" else "")
+    if fingerprint:
+        tls["utls"] = {"enabled": True, "fingerprint": field(fingerprint, 24)}
+    if security == "reality":
+        key = options.get("pbk", "")
+        short_id = options.get("sid", "")
+        if len(decode64(key)) != 32 or not re.fullmatch(r"(?:[0-9a-fA-F]{2}){0,8}", short_id):
+            raise ValueError()
+        tls["reality"] = {"enabled": True, "public_key": key, "short_id": short_id}
+    return {"tls": tls}
+
+
+def transport_options(kind, options):
+    if kind in ("", "raw", "tcp"):
+        if options.get("headerType", "none") not in ("", "none"):
+            raise ValueError()
+        return {}
+    transport = {"type": kind}
+    if kind == "grpc":
+        if options.get("mode", "gun") not in ("", "gun"):
+            raise ValueError()
+        transport["service_name"] = field(options.get("serviceName") or options.get("path", ""), 256)
+    elif kind in ("ws", "http", "httpupgrade", "h2"):
+        transport["path"] = field(options.get("path") or "/")
+        host = options.get("host", "")
+        if kind in ("http", "h2"):
+            transport["type"] = "http"
+            if host:
+                transport["host"] = [field(item.strip(), 253) for item in host.split(",")]
+        elif host:
+            if kind == "ws":
+                transport["headers"] = {"Host": field(host, 253)}
+            else:
+                transport["host"] = field(host, 253)
+    elif kind != "quic":
+        raise ValueError()
+    return {"transport": transport}
+
+
+def shadowsocks(link):
+    body, _, name = link.removeprefix("ss://").partition("#")
+    if "@" not in body.split("?", 1)[0]:
+        body = decode64(body.split("?", 1)[0].rstrip("/")).decode()
+    credentials, sep, address = body.rpartition("@")
+    if not sep:
+        raise ValueError()
+    credentials = unquote(credentials)
+    if ":" not in credentials:
+        credentials = decode64(credentials).decode()
+    method, _, password = credentials.partition(":")
+    uri = urlsplit("ss://" + address)
+    options = dict(parse_qsl(uri.query, max_num_fields=40))
+    plugin = options.get("plugin", "").split(";", 1)
+    outbound = {"method": field(method, 64), "password": field(password)}
+    if not method or not password:
+        raise ValueError()
+    if plugin[0]:
+        if plugin[0] not in ("obfs-local", "v2ray-plugin"):
+            raise ValueError()
+        outbound.update(plugin=plugin[0], plugin_opts=field(plugin[1] if len(plugin) > 1 else "", 1024))
+    return "shadowsocks", uri.hostname, uri.port, unquote(name), options, outbound
+
+
+def vmess(link):
+    value = json.loads(decode64(link.removeprefix("vmess://")))
+    if not isinstance(value, dict):
+        raise ValueError()
+    host = endpoint(value["add"])
+    options = {key: value.get(key, "") for key in ("sni", "fp", "host", "path", "alpn", "country")}
+    options["headerType"] = value.get("type") or "none"
+    security = field(value.get("scy") or "auto", 32)
+    if security not in ("auto", "none", "zero", "aes-128-gcm", "chacha20-poly1305", "aes-128-ctr"):
+        raise ValueError()
+    alter_id = int(value.get("aid") or 0)
+    if not 0 <= alter_id <= 65535:
+        raise ValueError()
+    outbound = {"uuid": str(UUID(value["id"])), "security": security, "alter_id": alter_id}
+    outbound.update(tls_options(options, value.get("tls") or "", host))
+    outbound.update(transport_options(value.get("net") or "tcp", options))
+    return "vmess", host, value["port"], value.get("ps", ""), options, outbound
+
+
+def parse_link(link):
+    if not isinstance(link, str) or len(link) > MAX_LINK or any(ord(ch) < 32 for ch in link):
+        raise ValueError()
+    if link.startswith("ss://"):
+        kind, host, port, name, options, outbound = shadowsocks(link)
+    elif link.startswith("vmess://"):
+        kind, host, port, name, options, outbound = vmess(link)
+    else:
+        uri = urlsplit(link)
+        kind, host, port, name = uri.scheme, endpoint(uri.hostname), uri.port, unquote(uri.fragment)
+        if kind not in ("vless", "trojan") or uri.password is not None or not uri.username:
+            raise ValueError()
+        options = dict(parse_qsl(uri.query, max_num_fields=40))
+        credential = unquote(uri.username)
+        if kind == "vless":
+            flow = options.get("flow", "")
+            if flow not in ("", "xtls-rprx-vision") or options.get("encryption", "none") not in ("", "none"):
+                raise ValueError()
+            outbound = {"uuid": str(UUID(credential)), "flow": flow}
+        else:
+            outbound = {"password": field(credential)}
+        outbound.update(tls_options(options, options.get("security", "tls" if kind == "trojan" else ""), host))
+        outbound.update(transport_options(options.get("type", "tcp"), options))
+    host = endpoint(host)
+    port = int(port)
+    if not 0 < port <= 65535:
+        raise ValueError()
+    outbound.update(type=kind, tag="selected", server=host, server_port=port)
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        outbound["domain_resolver"] = "bootstrap"
+    label = clean_label(name) or host
+    country = clean_label(options.get("country", "")).upper()
+    if not re.fullmatch(r"[A-Z]{2}", country):
+        flag = re.search(r"[🇦-🇿]{2}", label)
+        country = "".join(chr(ord(ch) - ord("🇦") + ord("A")) for ch in flag[0]) if flag else ""
+    return outbound, {"name": label, "country": country, "protocol": PROTOCOLS[kind]}
+
+
+def parse_subscription(payload, previous):
+    text = payload.decode("utf-8-sig").strip()
+    if "://" not in text:
+        text = decode64(text).decode("utf-8-sig")
+    old = {}
+    for server in previous:
+        with contextlib.suppress(ValueError, KeyError, TypeError, AttributeError):
+            config, _ = parse_link(server["link"])
+            old[json.dumps(config, sort_keys=True)] = server["id"]
+    found, seen, skipped = [], set(), 0
+    for line in text.splitlines():
+        link = line.strip()
+        if not link or link.startswith("#"):
+            continue
+        try:
+            config, info = parse_link(link)
+        except (ValueError, KeyError, TypeError, AttributeError, binascii.Error):
+            skipped += 1
+            continue
+        key = json.dumps(config, sort_keys=True)
+        if key not in seen:
+            found.append({**info, "id": old.get(key) or uuid4().hex, "link": link})
+            seen.add(key)
+        if len(found) > MAX_SERVERS:
+            raise VpnError("The subscription contains too many servers.")
+    if not found:
+        raise VpnError("The subscription contains no supported server links.")
+    return found, skipped
+
+
+def subscription_url(value):
+    try:
+        uri = urlsplit(field(value, MAX_LINK))
+        if uri.scheme == "https" and uri.hostname and not uri.username and not uri.password and not uri.fragment:
+            return uri
+    except ValueError:
+        pass
+    raise VpnError("Enter an HTTPS subscription URL.")
+
+
+class HttpsOnly(HTTPRedirectHandler):
+    max_redirections = 5
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        subscription_url(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def download(url, previous):
+    uri = subscription_url(url)
+    request = Request(url, headers={"User-Agent": "sing-box", "Accept": "text/plain, */*"})
+    try:
+        deadline = time.monotonic() + 20
+        with build_opener(ProxyHandler({}), HttpsOnly()).open(request, timeout=5) as response:
+            payload = bytearray()
+            while len(payload) <= MAX_DOWNLOAD:
+                if time.monotonic() >= deadline:
+                    raise VpnError("The subscription download timed out.")
+                chunk = response.read1(65536)
+                if not chunk:
+                    break
+                payload.extend(chunk)
+        if len(payload) > MAX_DOWNLOAD:
+            raise VpnError("The subscription is too large.")
+        servers, skipped = parse_subscription(payload, previous)
+    except (URLError, TimeoutError, OSError):
+        raise VpnError("Could not download the subscription.") from None
+    except (ValueError, binascii.Error):
+        raise VpnError("The subscription format is not supported.") from None
+    return uri.hostname, servers, skipped
+
+
+def user_store():
+    config = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(config) if config and Path(config).is_absolute() else Path.home() / ".config"
+    path = base / "shinonome-shell" / "vpn"
+    path.mkdir(parents=True, mode=0o700, exist_ok=True)
+    path.chmod(0o700)
+    return path
+
+
+@contextlib.contextmanager
+def locked(directory):
+    with (directory / ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def process_start(pid):
+    info = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return info[19] if info[0] != "Z" else ""
+
+
+def session():
+    try:
+        current = load_json(SESSION, {})
+        if current and current["start"] and process_start(current["pid"]) == current["start"]:
+            return current
+    except (OSError, ValueError, KeyError, IndexError):
+        pass
+    return {}
+
+
+def interface_ready():
+    try:
+        return socket.if_nametoindex(INTERFACE) > 0
+    except OSError:
+        return False
+
+
+def public_status():
+    current = session()
+    return {"active": current.get("id", "") if interface_ready() else "",
+            "available": os.access(BACKEND, os.X_OK) and os.access(CONTROLLER, os.X_OK) and bool(shutil.which("pkexec")),
+            "tun": os.path.exists("/dev/net/tun")}
+
+
+def public_data(subscriptions):
+    return [
+        {"id": sub["id"], "name": sub["name"], "skipped": sub.get("skipped", 0),
+         "servers": [{key: srv[key] for key in ("id", "name", "protocol", "country")} for srv in sub["servers"]]}
+        for sub in subscriptions
+    ]
+
+
+def latency(link):
+    outbound, _ = parse_link(link)
+    host, port = outbound["server"], outbound["server_port"]
+    try:
+        start = time.monotonic()
+        with socket.create_connection((host, port), timeout=2.5, all_errors=True):
+            return round((time.monotonic() - start) * 1000)
+    except (OSError, ExceptionGroup):
+        return -1
+
+
+def control(action, **request):
+    if not public_status()["available"]:
+        raise VpnError("Install sing-box and the Shinonome VPN integration.")
+    result = subprocess.run(["pkexec", CONTROLLER, action], input=json.dumps(request) + "\n",
+                            text=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=120)
+    if result.returncode in (126, 127):
+        raise VpnError("VPN authorization was cancelled or unavailable.")
+    if result.returncode:
+        try:
+            error = json.loads(result.stdout)["error"]
+        except (ValueError, KeyError):
+            error = "The system VPN service failed."
+        raise VpnError(error)
+
+
+def config_for(outbound):
+    return {
+        "log": {"disabled": True},
+        "dns": {"servers": [
+            {"type": "https", "tag": "bootstrap", "server": "1.1.1.1"},
+            {"type": "https", "tag": "tunnel-dns", "server": "1.1.1.1", "detour": "selected"},
+        ], "final": "tunnel-dns"},
+        "inbounds": [{"type": "tun", "tag": "tun", "interface_name": INTERFACE,
+                      "address": ["172.30.255.1/30", "fd12:8ee1:7fb3::1/126"],
+                      "auto_route": True, "auto_redirect": True, "strict_route": True}],
+        "outbounds": [outbound, {"type": "direct", "tag": "direct"}],
+        "route": {"auto_detect_interface": True, "default_domain_resolver": "tunnel-dns", "rules": [
+            {"action": "sniff"},
+            {"protocol": "dns", "action": "hijack-dns"},
+            {"ip_is_private": True, "outbound": "direct"},
+        ], "final": "selected"},
+    }
+
+
+def root_stop():
+    current = session()
+    if current:
+        try:
+            with os.fdopen(os.pidfd_open(current["pid"]), "rb") as pid:
+                if process_start(current["pid"]) == current["start"]:
+                    signal.pidfd_send_signal(pid.fileno(), signal.SIGTERM)
+                    if not select.select([pid], [], [], 12)[0]:
+                        raise VpnError("The VPN tunnel did not stop.")
+        except ProcessLookupError:
+            pass
+        except FileNotFoundError:
+            pass
+    SESSION.unlink(missing_ok=True)
+
+
+def nft_ready(nft):
+    return subprocess.run([nft, "list", "table", "inet", NFT_TABLE], env=ENV,
+                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, timeout=2).returncode == 0
+
+
+def root_start():
+    if session():
+        return
+    nft = shutil.which("nft", path=ENV["PATH"])
+    if not nft:
+        raise VpnError("Install nftables to start the VPN.")
+    if interface_ready() or nft_ready(nft):
+        raise VpnError("Another sing-box TUN is already active.")
+    profile = load_json(PROFILE)
+    if not profile:
+        raise VpnError("Select a server from the VPN menu first.")
+    process = subprocess.Popen([BACKEND, "run", "-c", str(PROFILE.parent / "sing-box.json")],
+                               cwd=PROFILE.parent, env=ENV, start_new_session=True,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        atomic_json(SESSION, {"id": profile["id"], "pid": process.pid, "start": process_start(process.pid)}, 0o644)
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline:
+            if process.poll() is not None:
+                break
+            if interface_ready() and nft_ready(nft) and process.poll() is None:
+                return
+            time.sleep(0.05)
+        raise VpnError("Could not start the system TUN. Check routing and nftables support.")
+    except (OSError, VpnError):
+        if process.poll() is None:
+            process.terminate()
+            process.wait(timeout=12)
+        SESSION.unlink(missing_ok=True)
+        raise
+
+
+def openrc(executable, *args):
+    return subprocess.run([executable, *args], cwd="/", env=ENV, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+
+
+def system_service(action):
+    rc = shutil.which("rc-service", path=ENV["PATH"])
+    if rc and SERVICE_FILE.is_file():
+        if action == "start" and not session():
+            openrc(rc, "--ifstarted", SERVICE, "stop")
+        result = openrc(rc, SERVICE, action)
+        if result.returncode or (action == "start" and not session()) or (action == "stop" and session()):
+            raise VpnError("The OpenRC VPN service could not " + action + ".")
+    elif action == "start":
+        root_start()
+    else:
+        root_stop()
+
+
+def save_profile(profile, config):
+    atomic_json(PROFILE.parent / "sing-box.json", config)
+    atomic_json(PROFILE, profile)
+
+
+def root_apply(action, request):
+    RUN.mkdir(mode=0o755, exist_ok=True)
+    RUN.chmod(0o755)
+    PROFILE.parent.mkdir(mode=0o700, exist_ok=True)
+    with locked(PROFILE.parent):
+        current = session()
+        if action == "disconnect":
+            if current or PROFILE.exists():
+                system_service("stop")
+            PROFILE.unlink(missing_ok=True)
+            (PROFILE.parent / "sing-box.json").unlink(missing_ok=True)
+            return {}
+        if not os.path.exists("/dev/net/tun"):
+            raise VpnError("The kernel TUN device /dev/net/tun is unavailable.")
+        if not os.access(BACKEND, os.X_OK):
+            raise VpnError("Install sing-box to start the VPN.")
+        nft = shutil.which("nft", path=ENV["PATH"])
+        if not nft:
+            raise VpnError("Install nftables to start the VPN.")
+        if not current and (interface_ready() or nft_ready(nft)):
+            raise VpnError("Another sing-box TUN is already active.")
+        outbound, _ = parse_link(request["link"])
+        server_id = UUID(request["id"]).hex
+        config = config_for(outbound)
+        with tempfile.NamedTemporaryFile(dir=PROFILE.parent, mode="w") as check:
+            json.dump(config, check)
+            check.flush()
+            result = subprocess.run([BACKEND, "check", "-c", check.name], cwd=PROFILE.parent, env=ENV,
+                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=8)
+        if result.returncode:
+            raise VpnError("sing-box rejected this server configuration.")
+        old_profile = load_json(PROFILE) if current else None
+        old_config = load_json(PROFILE.parent / "sing-box.json") if old_profile else None
+        if current:
+            system_service("stop")
+        try:
+            save_profile({"id": server_id}, config)
+            system_service("start")
+        except (OSError, VpnError, subprocess.SubprocessError):
+            if not session():
+                if old_profile and old_config:
+                    save_profile(old_profile, old_config)
+                    with contextlib.suppress(OSError, VpnError, subprocess.SubprocessError):
+                        system_service("start")
+                else:
+                    PROFILE.unlink(missing_ok=True)
+                    (PROFILE.parent / "sing-box.json").unlink(missing_ok=True)
+            raise
+    return {}
+
+
+def user_request(action, request):
+    if action == "status":
+        return public_status()
+    path = user_store()
+    store = path / "subscriptions.json"
+    if action in ("connect", "probe"):
+        server = next((srv for sub in load_json(store, []) for srv in sub["servers"]
+                       if srv["id"] == request["id"]), None)
+        if not server:
+            raise VpnError("This server is no longer in the subscription.")
+        if action == "probe":
+            return {"id": server["id"], "latency": latency(server["link"])}
+        control(action, id=server["id"], link=server["link"])
+        return public_status()
+    if action == "disconnect":
+        control(action)
+        return public_status()
+    if action not in ("list", "add", "refresh", "remove"):
+        raise VpnError(UNKNOWN)
+    with locked(path):
+        subscriptions = load_json(store, [])
+        if action == "add":
+            url = request["url"].strip()
+            if any(sub["url"] == url for sub in subscriptions):
+                raise VpnError("This subscription already exists.")
+            if len(subscriptions) >= 32:
+                raise VpnError("The subscription limit has been reached.")
+            name, servers, skipped = download(url, [])
+            subscriptions.append({"id": uuid4().hex, "url": url, "name": name, "servers": servers, "skipped": skipped})
+        elif action in ("refresh", "remove"):
+            sub = next((item for item in subscriptions if item["id"] == request["id"]), None)
+            if sub is None:
+                raise VpnError("This subscription no longer exists.")
+            active = public_status()["active"]
+            if action == "refresh":
+                _, servers, skipped = download(sub["url"], sub["servers"])
+                if any(srv["id"] == active for srv in sub["servers"]) and not any(srv["id"] == active for srv in servers):
+                    raise VpnError("Disconnect the active server before replacing it.")
+                sub.update(servers=servers, skipped=skipped)
+            else:
+                if any(srv["id"] == active for srv in sub["servers"]):
+                    raise VpnError("Disconnect the active server before removing its subscription.")
+                subscriptions.remove(sub)
+        if action != "list":
+            atomic_json(store, subscriptions)
+    return {"subscriptions": public_data(subscriptions), **public_status()}
+
+
+def main():
+    os.umask(0o077)
+    try:
+        action = sys.argv[1]
+        if os.geteuid() == 0:
+            if action in ("start-service", "stop-service", "status-service") and "PKEXEC_UID" not in os.environ:
+                if action == "start-service":
+                    root_start()
+                elif action == "stop-service":
+                    root_stop()
+                elif not session() or not interface_ready():
+                    return 1
+                return 0
+            if action not in ("connect", "disconnect") or "PKEXEC_UID" not in os.environ:
+                raise VpnError(UNKNOWN)
+        else:
+            if action not in ("list", "status", "add", "refresh", "remove", "probe", "connect", "disconnect"):
+                raise VpnError(UNKNOWN)
+        request = {} if action in ("list", "status", "disconnect") else json.loads(sys.stdin.readline(64 * 1024))
+        result = root_apply(action, request) if os.geteuid() == 0 else user_request(action, request)
+        print(json.dumps(result, ensure_ascii=True))
+        return 0
+    except VpnError as error:
+        print(json.dumps({"error": str(error)}))
+    except Exception:
+        print(json.dumps({"error": UNKNOWN}))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

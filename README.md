@@ -32,3 +32,11 @@ Open **Equalizer** in **Now Playing** to enable PipeWire processing, choose a pr
 The bundled Material Symbols font is licensed under Apache-2.0. See `licenses/`.
 
 Shinonome Shell is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). Use outside its permitted purposes requires separate permission from d1shburn. Earlier MIT releases retain their license.
+
+## VPN
+
+On Gentoo, enable the shell's `vpn` USE flag. It installs sing-box, the system VPN controller, its Polkit policy and an OpenRC service for on-demand sessions. The kernel needs TUN and nftables support. The desktop session needs a running Polkit authentication agent. On other Linux distributions, package nftables and sing-box 1.14 with uTLS, install `helpers/vpn.py` as the root-owned executable `/usr/libexec/shinonome-vpn`, and install `packaging/vpn/org.shinonome.vpn.policy` under `/usr/share/polkit-1/actions/`. On OpenRC, install `packaging/vpn/shinonome-vpn.initd` as `/etc/init.d/shinonome-vpn`. The same controller manages sing-box directly on other init systems.
+
+Run `shinonome-shell ipc call menu toggle vpn` or bind that command to Super+V. In **Subscriptions**, import the provider's HTTPS URL. The client reads plain or Base64-encoded lists of VLESS, VMess, Trojan, and Shadowsocks share links, including VLESS with REALITY. Countries appear when the provider includes a two-letter country code or a flag in the name. The latency action times a TCP connection to the server over the current network path.
+
+The connection uses a system TUN for public IPv4 and IPv6, with DNS-over-HTTPS through the selected server. Private network traffic stays direct. A separate direct DNS-over-HTTPS resolver bootstraps the server hostname. The active desktop user authorizes changes through Polkit. Subscriptions persist in `${XDG_CONFIG_HOME:-$HOME/.config}/shinonome-shell/vpn` with permissions restricted to the user. The active backend configuration lives under `/run/shinonome-vpn/private`, and each boot begins disconnected.
