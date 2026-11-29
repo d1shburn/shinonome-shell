@@ -21,10 +21,6 @@ Rectangle {
             id: content
             width: parent.width
             spacing: 12
-            Label {
-                width: parent.width; height: 30
-                text: "System resources"; font.pixelSize: 21; font.weight: Font.DemiBold
-            }
             Row {
                 id: cards
                 width: parent.width
@@ -45,9 +41,10 @@ Rectangle {
             }
             Item {
                 width: parent.width; height: 15
-                Label { height: parent.height; text: "−120 s"; color: Theme.muted; font.pixelSize: 11 }
+                Label { x: 12; height: parent.height; text: "−120 s"; color: Theme.muted; font.pixelSize: 11 }
                 Label {
                     anchors.right: parent.right
+                    anchors.rightMargin: 12
                     height: parent.height; text: "Now"; color: Theme.muted; font.pixelSize: 11
                 }
             }
