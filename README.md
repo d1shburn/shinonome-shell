@@ -1,36 +1,37 @@
 # Shinonome Shell · 東雲
 
-A Quickshell desktop shell for **Niri**, **Hyprland**, and **Mango**. A compact bar keeps the essentials in view, and rounded panels open on demand in colors drawn from your wallpaper.
+**A wallpaper-themed desktop shell for Niri, Hyprland, and Mango, built with Quickshell.**
 
-[Install](#install) · [Run](#run) · [VPN](#vpn) · [Design](DESIGN.md)
+[Installation](#installation) · [First launch](#first-launch) · [VPN](#vpn) · [Design](DESIGN.md)
 
-## What you get
+- **Desktop** — per-monitor workspaces, live system gauges, Matugen colors, and a session lock.
+- **Control Center** — volume, brightness, Wi-Fi, Bluetooth, and notifications.
+- **Now Playing** — synchronized lyrics, a live spectrum, and a PipeWire equalizer.
+- **Daily tools** — launcher, clipboard history, notes, calendar reminders, and screen capture.
 
-| Area | Features |
-| --- | --- |
-| **Desktop** | Per-monitor workspaces, live system gauges, wallpaper themes, and a session lock |
-| **Control Center** | Volume, brightness, Wi-Fi, Bluetooth, and notifications in one place |
-| **Now Playing** | Playback controls, synchronized lyrics, an audio spectrum, and a PipeWire equalizer |
-| **Everyday tools** | App launcher, clipboard history, notes, calendar reminders, screenshots, and recording |
+## Installation
 
-## Install
+### Gentoo
 
-On Gentoo, enable **GURU**, **hyproverlay**, and **d1shburn-overlay**. If you override the latter's masters, use `gentoo guru hyproverlay`.
+Enable **GURU**, **hyproverlay**, and **d1shburn-overlay**. If you override the masters for `d1shburn-overlay`, use `gentoo guru hyproverlay`.
 
-| Portage setting | Entry |
-| --- | --- |
-| `package.accept_keywords` | `=gui-apps/shinonome-shell-9999 **` |
-| `package.license` | `gui-apps/shinonome-shell PolyForm-Noncommercial-1.0.0` |
+Add `=gui-apps/shinonome-shell-9999 **` to `package.accept_keywords` and `gui-apps/shinonome-shell PolyForm-Noncommercial-1.0.0` to `package.license`.
 
 ```sh
 sudo emerge --ask =gui-apps/shinonome-shell-9999
 ```
 
-## Run
+> [!NOTE]
+> On OpenRC, use an elogind session with D-Bus. Run PipeWire, PipeWire-Pulse, and WirePlumber in your user session.
 
-Start `shinonome-shell` from your compositor's startup configuration, or run `./shinonome-shell` from a source checkout with the runtime dependencies installed. On OpenRC, use an elogind session with D-Bus and start PipeWire, PipeWire-Pulse, and WirePlumber in your user session.
+## First launch
 
-Click the clock for the calendar, the media widget for Now Playing, or the connectivity icons for Control Center. Set `SHINONOME_NOTIFICATIONS=1` in the shell environment to enable its notification receiver. Bind compositor shortcuts using the menu IPC.
+Add `shinonome-shell` to your compositor's startup configuration. For a source checkout with the runtime dependencies installed, run `./shinonome-shell`.
+
+> [!TIP]
+> Click the clock for the calendar, the media widget for Now Playing, or the connectivity icons for Control Center. Set `SHINONOME_NOTIFICATIONS=1` to enable the built-in notification receiver.
+
+Use menu IPC in compositor keybinds. For example, this command toggles the launcher.
 
 ```sh
 shinonome-shell ipc call menu toggle launcher
@@ -38,14 +39,13 @@ shinonome-shell ipc call menu toggle launcher
 
 ## VPN
 
-On Gentoo, set `gui-apps/shinonome-shell vpn` in `package.use`. On stable amd64, accept `net-vpn/sing-box-bin ~amd64` and `net-proxy/xray-core ~amd64` in `package.accept_keywords`. The VPN uses sing-box for the system TUN and Xray for VLESS REALITY, with OpenRC integration. It requires nftables support and a running Polkit agent.
+On Gentoo, add `gui-apps/shinonome-shell vpn` to `package.use` before installing. On stable amd64, accept `~amd64` for `net-vpn/sing-box-bin` and `net-proxy/xray-core` in `package.accept_keywords`.
+
+> [!IMPORTANT]
+> System TUN needs nftables support and a running Polkit agent. Disconnect any other active TUN before connecting. The Polkit prompt authorizes system routing and DNS changes.
 
 ```sh
 shinonome-shell ipc call menu toggle vpn
 ```
 
-Choose **Add subscription**, paste your provider's HTTPS URL, then test and connect to a server. Disconnect any other active TUN first. The menu supports VLESS (including REALITY), VMess, Trojan, and Shadowsocks. The Polkit dialog authorizes the system network changes needed to connect or disconnect.
-
-## License
-
-[PolyForm Noncommercial 1.0.0](LICENSE) · [Material Symbols font license](licenses/Material-Symbols-Apache-2.0.txt)
+Choose **Add subscription**, paste your provider's HTTPS URL, then **Test** a server and connect. The menu supports **VLESS** (including **REALITY**), **VMess**, **Trojan**, and **Shadowsocks**. sing-box handles the system tunnel, and Xray handles VLESS REALITY on Gentoo.
