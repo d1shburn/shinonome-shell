@@ -38,7 +38,7 @@ shinonome-shell ipc call menu toggle launcher
 
 ## VPN
 
-On Gentoo, set `gui-apps/shinonome-shell vpn` in `package.use`. On stable amd64, accept `net-vpn/sing-box-bin ~amd64` in `package.accept_keywords`. The VPN uses sing-box and system TUN, with OpenRC integration. It requires nftables support and a running Polkit agent.
+On Gentoo, set `gui-apps/shinonome-shell vpn` in `package.use`. On stable amd64, accept `net-vpn/sing-box-bin ~amd64` and `net-proxy/xray-core ~amd64` in `package.accept_keywords`. The VPN uses sing-box for the system TUN and Xray for VLESS REALITY, with OpenRC integration. It requires nftables support and a running Polkit agent.
 
 ```sh
 shinonome-shell ipc call menu toggle vpn

@@ -25,6 +25,7 @@ from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_ope
 from uuid import UUID, uuid4
 
 BACKEND = "/usr/bin/sing-box"
+XRAY = "/usr/bin/xray"
 CONTROLLER = "/usr/libexec/shinonome-vpn"
 SERVICE = "shinonome-vpn"
 SERVICE_FILE = Path("/etc/init.d") / SERVICE
@@ -33,6 +34,7 @@ PROFILE = RUN / "private" / "config.json"
 SESSION = RUN / "session.json"
 INTERFACE = "shinonome-vpn"
 NFT_TABLE = "sing-box"
+BYPASS_MARK = 0x2024
 DNS_SERVER = "1.1.1.1"
 MAX_DOWNLOAD = 2 * 1024 * 1024
 MAX_LINK = 8192
@@ -317,14 +319,16 @@ def process_start(pid):
     return info[19] if info[0] != "Z" else ""
 
 
-def session():
+def process_alive(entry):
     try:
-        current = load_json(SESSION, {})
-        if current and current["start"] and process_start(current["pid"]) == current["start"]:
-            return current
+        return bool(entry and entry["start"] and process_start(entry["pid"]) == entry["start"])
     except (OSError, ValueError, KeyError, IndexError):
-        pass
-    return {}
+        return False
+
+
+def session():
+    current = load_json(SESSION, {})
+    return current if process_alive(current) else {}
 
 
 def interface_ready():
@@ -348,7 +352,9 @@ def competing_tunnel():
 
 def public_status():
     current = session()
+    relay = current.get("relay")
     return {"active": current.get("id", "") if interface_ready() else "",
+            "interrupted": bool(relay and not process_alive(relay)),
             "available": os.access(BACKEND, os.X_OK) and os.access(CONTROLLER, os.X_OK) and bool(shutil.which("pkexec")),
             "tun": os.path.exists("/dev/net/tun"),
             "competingTunnel": competing_tunnel()}
@@ -362,23 +368,99 @@ def public_data(subscriptions):
     ]
 
 
+def xray_config(outbound, sock_port, password, system):
+    tls = outbound["tls"]
+    reality = tls["reality"]
+    transport = outbound.get("transport", {})
+    stream = {"network": transport.get("type", "raw"), "security": "reality",
+              "realitySettings": {"fingerprint": tls["utls"]["fingerprint"],
+                                  "serverName": tls["server_name"], "password": reality["public_key"],
+                                  "shortId": reality["short_id"]}}
+    if transport.get("type") == "grpc":
+        stream["grpcSettings"] = {"serviceName": transport["service_name"]}
+    address = outbound["server"]
+    if system:
+        stream["sockopt"] = {"mark": BYPASS_MARK}
+        if "domain_resolver" in outbound:
+            try:
+                result = subprocess.run(["getent", "ahosts", address], env=ENV, text=True,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=5, check=True)
+                address = str(ipaddress.ip_address(result.stdout.split()[0]))
+            except (IndexError, ValueError, subprocess.SubprocessError):
+                raise VpnError("Could not resolve the REALITY server address.") from None
+    return {"log": {"loglevel": "none", "access": "none", "error": "none"},
+            "inbounds": [{"protocol": "socks", "listen": "127.0.0.1", "port": sock_port,
+                          "settings": {"auth": "password", "accounts": [{"user": "vpn", "pass": password}], "udp": True}}],
+            "outbounds": [{"protocol": "vless",
+                           "settings": {"address": address, "port": outbound["server_port"], "id": outbound["uuid"],
+                                        "flow": outbound["flow"], "encryption": "none"},
+                           "streamSettings": stream}]}
+
+
+def terminate(process, timeout=2, force=False):
+    if process and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if not force:
+                raise
+            process.kill()
+            process.wait()
+
+
+def start_relay(config, directory, system):
+    outbound = config["outbounds"][0]
+    if (not os.access(XRAY, os.X_OK) or outbound["type"] != "vless" or
+            not outbound.get("tls", {}).get("reality") or outbound.get("transport", {}).get("type") not in (None, "grpc")):
+        return None
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        port = listener.getsockname()[1]
+    password = uuid4().hex
+    path = directory / "relay.json"
+    atomic_json(path, xray_config(outbound, port, password, system))
+    process = subprocess.Popen([XRAY, "run", "-c", str(path)], cwd=directory, env=ENV, start_new_session=system,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        deadline = time.monotonic() + 2
+        while process.poll() is None and time.monotonic() < deadline:
+            try:
+                with socket.create_connection(("127.0.0.1", port), timeout=0.1):
+                    config["outbounds"][0] = {"type": "socks", "tag": "selected", "server": "127.0.0.1",
+                                              "server_port": port, "version": "5", "username": "vpn",
+                                              "password": password}
+                    return process
+            except OSError:
+                time.sleep(0.05)
+        raise VpnError("Could not start the Xray REALITY connection.")
+    except (OSError, VpnError):
+        terminate(process, force=True)
+        raise
+
+
 def latency(link):
     outbound, _ = parse_link(link)
     config = config_for(outbound)
     del config["inbounds"]
     del config["route"]["rules"]
-    with tempfile.TemporaryDirectory() as directory:
-        profile = Path(directory) / "probe.json"
-        atomic_json(profile, config)
+    relay = None
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary)
         try:
+            relay = start_relay(config, directory, False)
+            profile = directory / "probe.json"
+            atomic_json(profile, config)
             start = time.monotonic()
             subprocess.run([BACKEND, "tools", "fetch", "-c", str(profile), "-o", "selected",
                             "https://" + DNS_SERVER + "/cdn-cgi/trace"],
                            cwd=directory, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=6, check=True)
             return round((time.monotonic() - start) * 1000)
-        except (OSError, subprocess.SubprocessError):
+        except (OSError, VpnError, subprocess.SubprocessError):
             return -1
+        finally:
+            terminate(relay, force=True)
 
 
 def control(action, **request):
@@ -405,7 +487,8 @@ def config_for(outbound):
         ], "final": "tunnel-dns"},
         "inbounds": [{"type": "tun", "tag": "tun", "interface_name": INTERFACE,
                       "address": ["172.30.255.1/30", "fd12:8ee1:7fb3::1/126"],
-                      "auto_route": True, "auto_redirect": True, "strict_route": True}],
+                      "auto_route": True, "auto_redirect": True, "auto_redirect_output_mark": BYPASS_MARK,
+                      "strict_route": True}],
         "outbounds": [outbound, {"type": "direct", "tag": "direct"}],
         "route": {"auto_detect_interface": True, "default_domain_resolver": "tunnel-dns", "rules": [
             {"action": "sniff"},
@@ -415,19 +498,22 @@ def config_for(outbound):
     }
 
 
-def root_stop():
-    current = session()
-    if current:
+def stop_record(process):
+    if process_alive(process):
         try:
-            with os.fdopen(os.pidfd_open(current["pid"]), "rb") as pid:
-                if process_start(current["pid"]) == current["start"]:
+            with os.fdopen(os.pidfd_open(process["pid"]), "rb") as pid:
+                if process_alive(process):
                     signal.pidfd_send_signal(pid.fileno(), signal.SIGTERM)
                     if not select.select([pid], [], [], 12)[0]:
-                        raise VpnError("The VPN tunnel did not stop.")
-        except ProcessLookupError:
+                        raise VpnError("The VPN service did not stop.")
+        except (ProcessLookupError, FileNotFoundError):
             pass
-        except FileNotFoundError:
-            pass
+
+
+def root_stop():
+    current = load_json(SESSION, {})
+    stop_record(current)
+    stop_record(current.get("relay"))
     SESSION.unlink(missing_ok=True)
 
 
@@ -476,34 +562,44 @@ def root_start():
     profile = load_json(PROFILE)
     if not profile:
         raise VpnError("Select a server from the VPN menu first.")
-    process = subprocess.Popen([BACKEND, "run", "-c", str(PROFILE.parent / "sing-box.json")],
-                               cwd=PROFILE.parent, env=ENV, start_new_session=True,
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        started = process_start(process.pid)
-        deadline = time.monotonic() + 8
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                break
-            if interface_ready() and nft_ready(nft) and process.poll() is None:
-                verify_tunnel()
+    root_stop()
+    process = relay = None
+    config = load_json(PROFILE.parent / "sing-box.json")
+    with tempfile.TemporaryDirectory(dir=PROFILE.parent) as temporary:
+        directory = Path(temporary)
+        try:
+            relay = start_relay(config, directory, True)
+            ready_config = directory / "tun.json"
+            atomic_json(ready_config, config)
+            process = subprocess.Popen([BACKEND, "run", "-c", str(ready_config)], cwd=PROFILE.parent, env=ENV,
+                                       start_new_session=True, stdin=subprocess.DEVNULL,
+                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            state = {"id": profile["id"], "pid": process.pid, "start": process_start(process.pid)}
+            if relay:
+                state["relay"] = {"pid": relay.pid, "start": process_start(relay.pid)}
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
                 if process.poll() is not None:
                     break
-                atomic_json(SESSION, {"id": profile["id"], "pid": process.pid, "start": started}, 0o644)
-                return
-            time.sleep(0.05)
-        raise VpnError("Could not start the system TUN. Check routing and nftables support.")
-    except (OSError, VpnError, subprocess.SubprocessError):
-        if process.poll() is None:
-            process.terminate()
-            process.wait(timeout=12)
-        SESSION.unlink(missing_ok=True)
-        raise
+                if interface_ready() and nft_ready(nft) and process.poll() is None:
+                    verify_tunnel()
+                    if process.poll() is not None:
+                        break
+                    atomic_json(SESSION, state, 0o644)
+                    return
+                time.sleep(0.05)
+            raise VpnError("Could not start the system TUN. Check routing and nftables support.")
+        except (OSError, VpnError, subprocess.SubprocessError):
+            try:
+                terminate(process, timeout=12)
+            finally:
+                terminate(relay, force=True)
+            raise
 
 
 def openrc(executable, *args):
     return subprocess.run([executable, *args], cwd="/", env=ENV, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=45)
 
 
 def service_error(output, action):

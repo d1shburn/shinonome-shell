@@ -19,6 +19,7 @@ FocusScope {
     readonly property var activeServer: Vpn.servers.find(server => server.id === Vpn.active)
     readonly property string summary: Vpn.operation === "connect" ? (Vpn.active ? "Switching server…" : "Connecting…")
         : Vpn.operation === "disconnect" ? "Disconnecting…"
+        : Vpn.interrupted ? "Tunnel interrupted"
         : Vpn.active ? (activeServer ? "Connected · " + activeServer.name : "Connected")
         : "Disconnected"
 
@@ -208,7 +209,7 @@ FocusScope {
         Surface {
             id: server
             required property var modelData
-            readonly property bool connected: Vpn.active === modelData.id
+            readonly property bool connected: Vpn.active === modelData.id && !Vpn.interrupted
             readonly property var latency: Vpn.latencies[modelData.id]
             width: entries.width - 8; height: 48; radius: 12
             color: connected ? Theme.selection : Theme.low

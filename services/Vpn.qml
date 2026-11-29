@@ -11,6 +11,7 @@ Singleton {
     property bool tun: false
     property string competingTunnel: ""
     property string active: ""
+    property bool interrupted: false
     property string operation: ""
     property string error: ""
     property string probing: ""
@@ -24,6 +25,7 @@ Singleton {
     function update(result) {
         if (result.active !== undefined) {
             active = result.active
+            interrupted = !!result.interrupted
             available = result.available
             tun = result.tun
             competingTunnel = result.competingTunnel ?? ""
@@ -113,7 +115,7 @@ Singleton {
     }
     Timer {
         id: probeDeadline
-        interval: 8000
+        interval: 11000
         onTriggered: rtt.running = false
     }
 }
