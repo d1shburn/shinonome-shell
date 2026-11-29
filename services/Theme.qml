@@ -55,6 +55,7 @@ Singleton {
     readonly property color primary: palette.primary || neutral.primary
     readonly property color onPrimary: palette.on_primary || neutral.onPrimary
     readonly property color selection: mix(raised, primary, 0.18)
+    readonly property color recordingAccent: lightMode ? "#ab323b" : "#ff9295"
 
     // Keep the white lyric readable when the shell switches to light mode.
     readonly property color mediaSurface: neutrals.dark.low

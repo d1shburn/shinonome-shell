@@ -98,7 +98,7 @@ FocusScope {
             CaptureChoice {
                 id: recordingChoice
                 width: screenshotChoice.width
-                symbol: Screenshot.recording ? "stop" : "video"
+                symbol: Screenshot.recording ? "stop_circle" : "video"
                 activeRecording: Screenshot.recording
                 title: Screenshot.recording ? "Stop recording" : "Screen Recording"
                 subtitle: Screenshot.recording ? root.elapsed() + " elapsed"
@@ -202,7 +202,7 @@ FocusScope {
     Item {
         anchors.fill: parent
         visible: !Screenshot.previewPath && !!Screenshot.message
-        Icon { id: stateIcon; x: 20; anchors.verticalCenter: parent.verticalCenter; name: "error"; size: 23; tint: Theme.primary }
+        CaptureIcon { x: 20; anchors.verticalCenter: parent.verticalCenter; name: "error"; size: 23; tint: Theme.primary }
         Label {
             x: 60; width: parent.width - x - 20; height: parent.height
             text: Screenshot.message
@@ -237,6 +237,28 @@ FocusScope {
         }
     }
 
+    component CaptureIcon: Item {
+        id: cell
+        required property string name
+        required property color tint
+        property real size: 21
+        width: size
+        height: size
+        Icon {
+            id: glyph
+            name: cell.name; size: cell.size; tint: cell.tint
+            x: (parent.width - width + metrics.advanceWidth - metrics.tightBoundingRect.width) / 2
+                - metrics.tightBoundingRect.x
+            y: parent.height / 2 - baselineOffset - metrics.tightBoundingRect.y - metrics.tightBoundingRect.height / 2
+        }
+        TextMetrics {
+            id: metrics
+            font: glyph.font
+            renderType: glyph.renderType
+            text: glyph.text
+        }
+    }
+
     component CaptureChoice: CaptureButton {
         id: choice
         required property string subtitle
@@ -244,30 +266,25 @@ FocusScope {
         height: 108; radius: 17
         contentItem: Item {
             Surface {
-                x: 7; y: 7; width: 37; height: 37; radius: 11
-                color: choice.activeRecording ? Theme.primary : choice.emphasized ? Theme.selection : Theme.raised
-                Icon {
-                    id: glyph
-                    x: (parent.width - width + glyphMetrics.advanceWidth - glyphMetrics.tightBoundingRect.width) / 2
-                        - glyphMetrics.tightBoundingRect.x
-                    y: parent.height / 2 - baselineOffset
-                        - glyphMetrics.tightBoundingRect.y - glyphMetrics.tightBoundingRect.height / 2
-                    name: choice.symbol; size: choice.activeRecording ? 17 : 21
-                    tint: choice.activeRecording ? Theme.onPrimary : Theme.primary
-                }
-                TextMetrics {
-                    id: glyphMetrics
-                    font: glyph.font
-                    renderType: glyph.renderType
-                    text: glyph.text
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 7; width: 37; height: 37; radius: 11
+                color: choice.activeRecording ? Theme.mix(Theme.raised, Theme.recordingAccent, 0.24)
+                    : choice.emphasized ? Theme.selection : Theme.raised
+                CaptureIcon {
+                    anchors.centerIn: parent
+                    anchors.horizontalCenterOffset: choice.symbol === "screenshot" ? 1 : 0
+                    name: choice.symbol; tint: choice.activeRecording ? Theme.recordingAccent : Theme.primary
+                    size: choice.activeRecording ? 23 : 21
                 }
             }
             Label {
                 x: 7; y: 48; width: parent.width - 14; height: 22
+                horizontalAlignment: Text.AlignHCenter
                 text: choice.title; font.pixelSize: 14; font.weight: Font.DemiBold
             }
             Label {
                 x: 7; y: 70; width: parent.width - 14; height: 17
+                horizontalAlignment: Text.AlignHCenter
                 text: choice.subtitle; font.pixelSize: 11; color: Theme.muted
             }
         }
@@ -277,17 +294,23 @@ FocusScope {
         id: action
         height: 48
         contentItem: Item {
-            Icon {
-                x: 3
-                anchors.verticalCenter: parent.verticalCenter
-                name: action.symbol; size: 15
-                tint: action.primary ? Theme.onPrimary : Theme.ink
-            }
-            Label {
-                x: 26; width: parent.width - x - 2; height: parent.height
-                text: action.title
-                font.pixelSize: 12; font.weight: Font.DemiBold
-                color: action.primary ? Theme.onPrimary : Theme.ink
+            Row {
+                anchors.centerIn: parent
+                height: parent.height
+                spacing: 6
+                CaptureIcon {
+                    id: actionIcon
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: action.symbol; size: 15
+                    tint: action.primary ? Theme.onPrimary : Theme.ink
+                }
+                Label {
+                    width: Math.min(implicitWidth, Math.max(0, action.contentItem.width - actionIcon.width - parent.spacing))
+                    height: parent.height
+                    text: action.title
+                    font.pixelSize: 12; font.weight: Font.DemiBold
+                    color: action.primary ? Theme.onPrimary : Theme.ink
+                }
             }
         }
     }

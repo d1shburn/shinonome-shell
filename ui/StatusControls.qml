@@ -49,7 +49,7 @@ Row {
             hoverOpacity: 0.53
             pressOpacity: 0.78
             handlesWheel: !!SystemState.audio
-            onClicked: Screenshot.recording ? Screenshot.stopRecording() : root.devicesRequested()
+            onClicked: root.devicesRequested()
             onScrolled: direction => SystemState.adjustVolume(direction * 0.05)
         }
         Row {
@@ -76,11 +76,11 @@ Row {
                 width: root.deviceCell; height: Theme.controlHeight
                 Icon {
                     anchors.centerIn: parent
-                    name: "video"; size: root.micro ? 18 : 20
-                    tint: "#ff6b6b"
+                    name: "recording"; size: root.micro ? 12 : 14
+                    tint: Theme.recordingAccent
                     SequentialAnimation on opacity {
                         running: Screenshot.recording; loops: Animation.Infinite
-                        NumberAnimation { to: 0.48; duration: 650; easing.type: Easing.InOutSine }
+                        NumberAnimation { to: 0.62; duration: 650; easing.type: Easing.InOutSine }
                         NumberAnimation { to: 1; duration: 650; easing.type: Easing.InOutSine }
                     }
                 }

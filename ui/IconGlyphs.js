@@ -76,7 +76,7 @@ const codes = {
     close: 0xe14c,
     video: 0xf03d,
     recording: 0xf111,
-    stop: 0xf04d,
+    stop_circle: 0xf28d,
     colorize: 0xf1fb,
     edit: 0xf044,
     folder: 0xf07b,
@@ -87,5 +87,5 @@ const nerd = {
     screenshot: true, screenshot_monitor: true, crop: true, select_window: true,
     content_copy: true, save: true, refresh: true, search: true, wallpaper: true,
     keep: true, keep_off: true, delete: true,
-    video: true, recording: true, stop: true, colorize: true, edit: true, folder: true, image: true
+    video: true, recording: true, stop_circle: true, colorize: true, edit: true, folder: true, image: true
 }

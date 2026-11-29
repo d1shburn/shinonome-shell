@@ -136,7 +136,7 @@ Singleton {
                     root.launchingRecording = false
                     root.recording = true
                     Quickshell.execDetached(["notify-send", "-a", "Recorder", "-i", "camera-video",
-                        "Recording started", "Click the recording indicator to stop"])
+                        "Recording started", "Open the Capture menu to stop recording"])
                 } else if (line.startsWith("FINISHED:")) {
                     root.recordingPath = line.slice(9)
                 } else if (line.startsWith("ERROR:")) {
