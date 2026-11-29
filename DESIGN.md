@@ -35,7 +35,7 @@ Opening Control Center does not probe hardware repeatedly or subscribe to every 
 
 The clock opens a separate calendar, centered below the clock. It presents a Monday-first grid, an accent for today, a selected date, and animated month navigation. The Today button restores the current month and selection. Select a date to expand its notes. Small dots mark dates with notes. Calendar reminders use the session notification service and offer Open, Done, and 5-, 15-, or 30-minute snoozes. Notes are stored in the Shinonome Shell XDG data directory.
 
-The system gauges open a resources panel with three circular indicators for CPU temperature, CPU utilization, and memory usage. Each indicator displays the current reading above a two-minute graph from the bar sampler. The menu IPC identifier is `resources`.
+The top bar displays CPU temperature, CPU utilization, and memory usage as read-only gauges.
 
 The level OSD appears below the center of the top bar on the focused output. It shows PipeWire volume and mute changes, along with brightness changes reported by the backlight service. It fades away after 1.65 seconds and lets pointer events pass through.
 

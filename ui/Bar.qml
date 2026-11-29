@@ -10,7 +10,6 @@ Rectangle {
     readonly property real clockCenter: timeTile.x + timeTile.width / 2
     readonly property real audioCenter: audioControlsLeft + status.volumeWidth / 2
     readonly property real mediaCenter: media.x + media.width / 2
-    readonly property real resourcesCenter: metrics.x + metrics.width / 2
     readonly property rect clockBounds: Qt.rect(timeTile.x, timeTile.y,
         timeTile.visible ? timeTile.width : 0, timeTile.height)
     readonly property real audioControlsLeft: rightSide.x + status.x + status.volumeLeft
@@ -47,7 +46,6 @@ Rectangle {
         id: metrics
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
-        onActivated: bar.menuRequested("resources")
         compact: bar.compact
         valuesVisible: bar.width >= 790
     }

@@ -9,7 +9,6 @@ import Quickshell.Services.Pipewire
 Singleton {
     id: root
     property var readings: ({temperature: null, cpu: null, ram: null})
-    property var history: []
     readonly property var sink: Pipewire.defaultAudioSink
     readonly property var audio: sink?.audio ?? null
     readonly property var adapter: Bluetooth.defaultAdapter
@@ -66,12 +65,10 @@ Singleton {
             onRead: line => {
                 if (!line) return
                 root.readings = JSON.parse(line)
-                root.history = [...root.history, root.readings].slice(-61)
             }
         }
         onExited: {
             root.readings = ({temperature: null, cpu: null, ram: null})
-            root.history = []
             restart.start()
         }
     }

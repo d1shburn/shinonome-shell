@@ -7,19 +7,9 @@ Surface {
     id: root
     property bool compact: false
     property bool valuesVisible: true
-    signal activated()
     implicitWidth: gauges.implicitWidth + (compact ? 10 : 17)
     width: implicitWidth
     color: Theme.low
-    HitArea {
-        anchors.fill: parent
-        description: "System resources"
-        feedbackColor: Theme.hover
-        hoverOpacity: 0.53
-        pressOpacity: 0.78
-        onClicked: root.activated()
-    }
-
     component Gauge: Item {
         id: gauge
         required property string symbol
