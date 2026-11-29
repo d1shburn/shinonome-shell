@@ -16,6 +16,8 @@ Singleton {
     readonly property string iconFamily: icons.status === FontLoader.Ready ? icons.name : ""
 
     FontLoader { id: icons; source: "../assets/MaterialSymbolsRounded-UI.ttf" }
+    readonly property string captureIconFamily: captureIcons.status === FontLoader.Ready ? captureIcons.name : ""
+    FontLoader { id: captureIcons; source: "../assets/MaterialSymbolsRounded-Capture.ttf" }
     readonly property string wallpaper: Wallpaper.path
     property string requestedWallpaper: ""
     onWallpaperChanged: themeUpdate.restart()

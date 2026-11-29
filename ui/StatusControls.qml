@@ -77,6 +77,7 @@ Row {
                 Icon {
                     anchors.centerIn: parent
                     name: "videocam"; size: root.micro ? 18 : 20
+                    materialFamily: Theme.captureIconFamily
                     tint: Theme.primary
                     SequentialAnimation on opacity {
                         running: Screenshot.recording; loops: Animation.Infinite
