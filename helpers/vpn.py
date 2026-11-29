@@ -14,6 +14,7 @@ import select
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ PROFILE = RUN / "private" / "config.json"
 SESSION = RUN / "session.json"
 INTERFACE = "shinonome-vpn"
 NFT_TABLE = "sing-box"
+DNS_SERVER = "1.1.1.1"
 MAX_DOWNLOAD = 2 * 1024 * 1024
 MAX_LINK = 8192
 MAX_SERVERS = 2000
@@ -332,11 +334,24 @@ def interface_ready():
         return False
 
 
+def competing_tunnel():
+    for entry in Path("/proc/net/dev").read_text().splitlines()[2:]:
+        name = entry.rpartition(":")[0].strip()
+        if name == INTERFACE:
+            continue
+        device = Path("/sys/class/net") / name
+        with contextlib.suppress(OSError, ValueError):
+            if int((device / "tun_flags").read_text(), 16) & 1 and (device / "carrier").read_text().strip() == "1":
+                return name
+    return ""
+
+
 def public_status():
     current = session()
     return {"active": current.get("id", "") if interface_ready() else "",
             "available": os.access(BACKEND, os.X_OK) and os.access(CONTROLLER, os.X_OK) and bool(shutil.which("pkexec")),
-            "tun": os.path.exists("/dev/net/tun")}
+            "tun": os.path.exists("/dev/net/tun"),
+            "competingTunnel": competing_tunnel()}
 
 
 def public_data(subscriptions):
@@ -349,13 +364,21 @@ def public_data(subscriptions):
 
 def latency(link):
     outbound, _ = parse_link(link)
-    host, port = outbound["server"], outbound["server_port"]
-    try:
-        start = time.monotonic()
-        with socket.create_connection((host, port), timeout=2.5, all_errors=True):
+    config = config_for(outbound)
+    del config["inbounds"]
+    del config["route"]["rules"]
+    with tempfile.TemporaryDirectory() as directory:
+        profile = Path(directory) / "probe.json"
+        atomic_json(profile, config)
+        try:
+            start = time.monotonic()
+            subprocess.run([BACKEND, "tools", "fetch", "-c", str(profile), "-o", "selected",
+                            "https://" + DNS_SERVER + "/cdn-cgi/trace"],
+                           cwd=directory, env=ENV, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=6, check=True)
             return round((time.monotonic() - start) * 1000)
-    except (OSError, ExceptionGroup):
-        return -1
+        except (OSError, subprocess.SubprocessError):
+            return -1
 
 
 def control(action, **request):
@@ -377,8 +400,8 @@ def config_for(outbound):
     return {
         "log": {"disabled": True},
         "dns": {"servers": [
-            {"type": "https", "tag": "bootstrap", "server": "1.1.1.1"},
-            {"type": "https", "tag": "tunnel-dns", "server": "1.1.1.1", "detour": "selected"},
+            {"type": "https", "tag": "bootstrap", "server": DNS_SERVER},
+            {"type": "https", "tag": "tunnel-dns", "server": DNS_SERVER, "detour": "selected"},
         ], "final": "tunnel-dns"},
         "inbounds": [{"type": "tun", "tag": "tun", "interface_name": INTERFACE,
                       "address": ["172.30.255.1/30", "fd12:8ee1:7fb3::1/126"],
@@ -414,12 +437,40 @@ def nft_ready(nft):
                           stderr=subprocess.DEVNULL, timeout=2).returncode == 0
 
 
+def verify_tunnel():
+    question = b"\x07example\x03com\x00\x00\x01\x00\x01"
+    for _ in range(2):
+        transaction = os.urandom(2)
+        packet = transaction + struct.pack("!5H", 0x0100, 1, 0, 0, 0) + question
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+                probe.settimeout(3)
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_BINDTODEVICE, INTERFACE.encode() + b"\0")
+                probe.connect((DNS_SERVER, 53))
+                probe.sendall(packet)
+                response = probe.recv(4096)
+            if len(response) >= 12 and response[:2] == transaction:
+                flags, _, answers = struct.unpack_from("!3H", response, 2)
+                if flags & 0x8000 and flags & 0xf == 0 and answers:
+                    return
+        except OSError:
+            pass
+    raise VpnError("The server did not pass traffic through the TUN. Try another server.")
+
+
+def require_free_tunnel():
+    other = competing_tunnel()
+    if other:
+        raise VpnError("Disconnect the other active TUN (" + other + ") before connecting.")
+
+
 def root_start():
     if session():
         return
     nft = shutil.which("nft", path=ENV["PATH"])
     if not nft:
         raise VpnError("Install nftables to start the VPN.")
+    require_free_tunnel()
     if interface_ready() or nft_ready(nft):
         raise VpnError("Another sing-box TUN is already active.")
     profile = load_json(PROFILE)
@@ -429,16 +480,20 @@ def root_start():
                                cwd=PROFILE.parent, env=ENV, start_new_session=True,
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        atomic_json(SESSION, {"id": profile["id"], "pid": process.pid, "start": process_start(process.pid)}, 0o644)
+        started = process_start(process.pid)
         deadline = time.monotonic() + 8
         while time.monotonic() < deadline:
             if process.poll() is not None:
                 break
             if interface_ready() and nft_ready(nft) and process.poll() is None:
+                verify_tunnel()
+                if process.poll() is not None:
+                    break
+                atomic_json(SESSION, {"id": profile["id"], "pid": process.pid, "start": started}, 0o644)
                 return
             time.sleep(0.05)
         raise VpnError("Could not start the system TUN. Check routing and nftables support.")
-    except (OSError, VpnError):
+    except (OSError, VpnError, subprocess.SubprocessError):
         if process.poll() is None:
             process.terminate()
             process.wait(timeout=12)
@@ -448,7 +503,16 @@ def root_start():
 
 def openrc(executable, *args):
     return subprocess.run([executable, *args], cwd="/", env=ENV, stdin=subprocess.DEVNULL,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, timeout=30)
+
+
+def service_error(output, action):
+    for line in output.splitlines():
+        start = line.find('{"error":')
+        if start >= 0:
+            with contextlib.suppress(ValueError, TypeError, KeyError):
+                return json.JSONDecoder().raw_decode(line[start:])[0]["error"]
+    return "The OpenRC VPN service could not " + action + "."
 
 
 def system_service(action):
@@ -458,7 +522,7 @@ def system_service(action):
             openrc(rc, "--ifstarted", SERVICE, "stop")
         result = openrc(rc, SERVICE, action)
         if result.returncode or (action == "start" and not session()) or (action == "stop" and session()):
-            raise VpnError("The OpenRC VPN service could not " + action + ".")
+            raise VpnError(service_error(result.stdout, action))
     elif action == "start":
         root_start()
     else:
@@ -489,6 +553,7 @@ def root_apply(action, request):
         nft = shutil.which("nft", path=ENV["PATH"])
         if not nft:
             raise VpnError("Install nftables to start the VPN.")
+        require_free_tunnel()
         if not current and (interface_ready() or nft_ready(nft)):
             raise VpnError("Another sing-box TUN is already active.")
         outbound, _ = parse_link(request["link"])

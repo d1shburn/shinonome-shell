@@ -198,7 +198,8 @@ FocusScope {
         visible: !!text
         text: Vpn.error || (Vpn.operation === "add" || Vpn.operation === "refresh" ? "Downloading subscription…"
             : Vpn.initialized && !Vpn.available ? "Install sing-box and the system VPN integration."
-            : Vpn.initialized && !Vpn.tun ? "The kernel TUN device is unavailable." : "")
+            : Vpn.initialized && !Vpn.tun ? "The kernel TUN device is unavailable."
+            : Vpn.competingTunnel ? "Disconnect the other active TUN (" + Vpn.competingTunnel + ") to connect." : "")
         color: Vpn.error ? Theme.recordingAccent : Theme.muted
     }
 
@@ -223,16 +224,16 @@ FocusScope {
                 background: !server.connected && enabled ? Theme.raised : "transparent"
                 opacity: server.connected || enabled ? 1 : 0.55
                 description: server.connected ? "Connected" : "Connect to " + server.modelData.name
-                enabled: !panel.busy && !server.connected && Vpn.available && Vpn.tun
+                enabled: !panel.busy && !server.connected && Vpn.available && Vpn.tun && !Vpn.competingTunnel
                 onClicked: Vpn.request("connect", {id: server.modelData.id})
             }
             Action {
                 id: ping
                 anchors.right: connect.left; anchors.rightMargin: 3
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "scan"; description: "Test TCP latency to " + server.modelData.name
+                icon: "scan"; description: "Test traffic through " + server.modelData.name
                 label: Vpn.probing === server.modelData.id ? "…" : server.latency === undefined ? (panel.width >= 440 ? "Test" : "")
-                    : server.latency < 0 ? "Timeout" : server.latency + " ms"
+                    : server.latency < 0 ? "Unreachable" : server.latency + " ms"
                 enabled: !Vpn.probing
                 onClicked: Vpn.probe(server.modelData.id)
             }

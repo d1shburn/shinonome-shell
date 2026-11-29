@@ -9,6 +9,7 @@ Singleton {
     property bool initialized: false
     property bool available: false
     property bool tun: false
+    property string competingTunnel: ""
     property string active: ""
     property string operation: ""
     property string error: ""
@@ -25,6 +26,7 @@ Singleton {
             active = result.active
             available = result.available
             tun = result.tun
+            competingTunnel = result.competingTunnel ?? ""
         }
         if (result.subscriptions !== undefined) {
             subscriptions = result.subscriptions
