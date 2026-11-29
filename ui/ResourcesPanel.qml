@@ -41,14 +41,19 @@ Rectangle {
             }
             Item {
                 width: parent.width; height: 15
-                Label { x: 12; height: parent.height; text: "−120 s"; color: Theme.muted; font.pixelSize: 11 }
-                Label {
+                ResourceLabel { x: 12; height: parent.height; text: "−120 s"; color: Theme.muted; font.pixelSize: 11 }
+                ResourceLabel {
                     anchors.right: parent.right
                     anchors.rightMargin: 12
                     height: parent.height; text: "Now"; color: Theme.muted; font.pixelSize: 11
                 }
             }
         }
+    }
+
+    component ResourceLabel: Label {
+        renderType: Text.QtRendering
+        font.hintingPreference: Font.PreferNoHinting
     }
 
     component Metric: Rectangle {
@@ -101,13 +106,13 @@ Rectangle {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: 22; name: graph.symbol; size: 17; tint: graph.accent
             }
-            Label {
+            ResourceLabel {
                 y: 40; width: parent.width; height: 30
                 horizontalAlignment: Text.AlignHCenter
                 text: graph.value; font.pixelSize: 23; font.weight: Font.DemiBold
             }
         }
-        Label {
+        ResourceLabel {
             y: 101; width: parent.width; height: 23
             horizontalAlignment: Text.AlignHCenter
             text: graph.title; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.muted

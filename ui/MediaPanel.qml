@@ -85,6 +85,8 @@ Rectangle {
             y: 31; width: parent.width; height: 24
             text: Media.artist || "Start playback to see media here"
             color: Theme.muted; font.pixelSize: 14
+            renderType: Text.QtRendering
+            font.hintingPreference: Font.PreferNoHinting
         }
         Rectangle {
             y: 67; width: parent.width; height: 111; radius: 17
