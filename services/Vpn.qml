@@ -35,6 +35,26 @@ Singleton {
             initialized = true
         }
     }
+    function notify(title, body) {
+        Quickshell.execDetached(["notify-send", "-a", "Shinonome VPN", "-i",
+            Quickshell.shellPath("assets/vpn-shield.svg"), title, body])
+    }
+    function handleResponse(result) {
+        const previous = active
+        if (result.error) {
+            error = result.error
+            if (operation === "connect") notify("VPN connection failed", error)
+            else if (operation === "disconnect") notify("VPN disconnect failed", error)
+            return
+        }
+        update(result)
+        if (operation === "connect" && result.active && !result.interrupted) {
+            if (previous && previous !== active) notify("VPN server switched", "The new tunnel is active.")
+            else notify("VPN connected", "The system tunnel is active.")
+        } else if (operation === "disconnect" && result.active === "") {
+            notify("VPN disconnected", "The system tunnel is closed.")
+        }
+    }
     function request(action, data) {
         if (operation) return false
         error = ""
@@ -69,15 +89,14 @@ Singleton {
                 try {
                     const result = JSON.parse(line)
                     worker.answered = true
-                    if (result.error) root.error = result.error
-                    else root.update(result)
+                    root.handleResponse(result)
                 } catch (_) {
-                    root.error = "Could not read the VPN service response."
+                    root.handleResponse({error: "Could not read the VPN service response."})
                 }
             }
         }
         onExited: {
-            if (!answered && !root.error) root.error = "Could not run the VPN service."
+            if (!answered && !root.error) root.handleResponse({error: "Could not run the VPN service."})
             answered = false
             payload = ""
             root.operation = ""
