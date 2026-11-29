@@ -63,6 +63,7 @@ FocusScope {
     function updateScan() {
         DeskControls.wifiPageVisible = opened && radio === "wifi"
         DeskControls.bluetoothPageVisible = opened && radio === "bluetooth"
+        if (opened && radio) radioUpdates.start()
     }
     function toggleRadio(key) { radio = radio === key ? "" : key }
     function activateSession(action) {
@@ -122,17 +123,29 @@ FocusScope {
     function syncBluetooth() { syncDevices(blueItems, DeskControls.bluetoothDevices) }
     ListModel { id: wifiItems }
     ListModel { id: blueItems }
-    Component.onCompleted: { syncWifi(); syncBluetooth() }
     Connections {
         target: DeskControls
-        function onNetworksChanged() { root.syncWifi() }
-        function onBluetoothDevicesChanged() { root.syncBluetooth() }
+        function onNetworksChanged() {
+            if (DeskControls.wifiPageVisible) radioUpdates.start()
+        }
+        function onBluetoothDevicesChanged() {
+            if (DeskControls.bluetoothPageVisible) radioUpdates.start()
+        }
     }
     Connections {
         target: SessionActions
         function onSucceeded() { if (root.opened) root.dismissRequested() }
         function onErrorChanged() {
             if (root.opened && SessionActions.error) DeskControls.report(SessionActions.error)
+        }
+    }
+    Timer {
+        id: radioUpdates
+        interval: 32
+        onTriggered: {
+            if (!root.opened) return
+            if (root.radio === "wifi") root.syncWifi()
+            else if (root.radio === "bluetooth") root.syncBluetooth()
         }
     }
     Keys.onEscapePressed: event => {
@@ -302,7 +315,7 @@ FocusScope {
                 id: bluetoothHeader
                 width: radioButtons.width - wifiHeader.width - radioButtons.spacing
                 title: "Bluetooth"; symbol: "bluetooth"; on: !!DeskControls.adapter?.enabled
-                detail: on ? DeskControls.bluetoothDevices.find(device => device.connected)?.name || "" : ""
+                detail: on ? DeskControls.connectedBluetooth?.name || "" : ""
                 expanded: root.radio === "bluetooth"
                 onDisclosureRequested: root.toggleRadio("bluetooth")
             }
@@ -653,6 +666,7 @@ FocusScope {
             id: controlsBar
             x: 8; y: 3; width: list.width - 16
             active: list.expanded || list.height > 0
+            asynchronous: true
             sourceComponent: list.toolbar
         }
         Flickable {
@@ -669,6 +683,7 @@ FocusScope {
                 id: panel
                 width: scroller.width - 16
                 active: list.expanded || list.height > 0
+                asynchronous: true
                 sourceComponent: list.contents
                 x: 7
             }
@@ -799,7 +814,11 @@ FocusScope {
             x: 42; width: Math.max(0, parent.width - x - 9); height: parent.height
             from: 0; to: 1
             enabled: meter.available
-            value: Math.min(1, Math.max(0, meter.level))
+            Binding on value {
+                when: !slider.pressed
+                restoreMode: Binding.RestoreNone
+                value: Math.min(1, Math.max(0, meter.level))
+            }
             Accessible.name: meter.title
             onMoved: meter.moved(value)
             property real thumbX: visualPosition * (width - handle.width)
@@ -837,7 +856,7 @@ FocusScope {
         available: !!DeskControls.sink?.audio
         muted: DeskControls.sink?.audio?.muted ?? false
         level: DeskControls.sink?.audio?.volume ?? 0
-        onMoved: value => { if (DeskControls.sink?.audio) DeskControls.sink.audio.volume = value }
+        onMoved: value => DeskControls.setVolume(DeskControls.sink?.audio, value)
         onMuteRequested: { if (DeskControls.sink?.audio) DeskControls.sink.audio.muted = !muted }
     }
     component InlineDetails: Label {

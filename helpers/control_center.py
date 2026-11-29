@@ -89,22 +89,29 @@ def ddc_device():
     return None
 
 
-def brightness(kind, device, target=None):
+def brightness(kind, device, target=None, maximum=None):
+    import dbus
+
     try:
         if kind == "ddc":
             if target is not None:
+                if maximum is None:
+                    maximum = ddc_level(device)["max"]
                 ddc_command(device, "--noverify", "setvcp", "10", target)
-            emit(brightness=ddc_level(device))
+                emit(brightness={"kind": "ddc", "id": device, "name": "External display",
+                                 "value": int(target), "max": int(maximum)})
+            else:
+                emit(brightness=ddc_level(device))
         else:
             if target is not None:
-                subprocess.run(["gdbus", "call", "--system", "--dest", "org.freedesktop.login1",
-                                "--object-path", "/org/freedesktop/login1/session/auto", "--method",
-                                "org.freedesktop.login1.Session.SetBrightness", "backlight", device, target],
-                               capture_output=True, text=True, timeout=5, check=True)
+                dbus.SystemBus().call_blocking(
+                    "org.freedesktop.login1", "/org/freedesktop/login1/session/auto",
+                    "org.freedesktop.login1.Session", "SetBrightness", "ssu",
+                    ("backlight", device, int(target)), timeout=5)
             path = Path("/sys/class/backlight") / device
             emit(brightness={"kind": "backlight", "id": device, "max": int((path / "max_brightness").read_text()),
                               "value": backlight_value(path)})
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, dbus.DBusException) as error:
         detail = getattr(error, "stderr", None) or str(error)
         print(detail.strip(), file=sys.stderr)
         denied = re.search(r"permission denied|access denied|accessdenied|operation not permitted", detail, re.I)

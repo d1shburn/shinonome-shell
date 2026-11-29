@@ -17,11 +17,11 @@ Rectangle {
         if (!opened) selecting = ""
     }
     Component.onDestruction: if (opened) DeskControls.audioPageVisible = false
-    readonly property var audioStreams: Pipewire.nodes.values.filter(node => node.isStream && !!node.audio && !Equalizer.isFilterNode(node))
+    readonly property var audioStreams: opened ? Pipewire.nodes.values.filter(node => node.isStream && (node.type & PwNodeType.Audio) !== 0 && !Equalizer.isFilterNode(node)) : []
     // PipeWire media direction is relative to the application, not to the mixer.
     readonly property var streams: audioStreams.filter(node => node.properties?.["media.class"] === "Stream/Output/Audio")
     PwObjectTracker {
-        objects: panel.opened ? [DeskControls.source, ...panel.audioStreams].filter(Boolean) : []
+        objects: panel.opened ? panel.audioStreams : []
     }
 
     function nameOf(node) {
@@ -174,16 +174,20 @@ Rectangle {
             anchors.right: parent.right; anchors.rightMargin: 11
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.muted
-            text: level.audio ? Math.round(level.audio.volume * 100) + "%" : "—"
+            text: level.audio ? Math.round((slider.pressed ? slider.value : level.audio.volume) * 100) + "%" : "—"
         }
         Basic.Slider {
             id: slider
             x: 47; y: level.showTitle ? 29 : 6; width: parent.width - x - 55; height: 26
             enabled: !!level.audio
             from: 0; to: 1
-            value: Math.min(1, level.audio?.volume ?? 0)
+            Binding on value {
+                when: !slider.pressed
+                restoreMode: Binding.RestoreNone
+                value: Math.min(1, level.audio?.volume ?? 0)
+            }
             Accessible.name: level.title
-            onMoved: if (level.audio) level.audio.volume = value
+            onMoved: DeskControls.setVolume(level.audio, value)
             background: Rectangle {
                 width: slider.width; height: 6; y: (slider.height - height) / 2
                 radius: 3; color: Theme.raised

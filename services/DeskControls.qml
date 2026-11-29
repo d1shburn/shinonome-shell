@@ -11,7 +11,6 @@ Singleton {
     id: root
     property bool opened: false
     property bool audioPageVisible: false
-    property double lastRefreshMs: 0
     property bool wifiPageVisible: false
     property bool bluetoothPageVisible: false
     property var identity: ({})
@@ -22,6 +21,7 @@ Singleton {
     readonly property bool wifiOn: SystemState.wifiEnabled
     readonly property var wifiDevices: Networking.devices.values.filter(device => device.type === DeviceType.Wifi)
     readonly property var networks: {
+        if (!wifiPageVisible || !wifiOn) return []
         const available = []
         for (const device of wifiDevices) {
             for (const network of device.networks.values) {
@@ -30,16 +30,27 @@ Singleton {
         }
         return available.sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name))
     }
-    readonly property var connectedNetwork: networks.find(network => network.connected) ?? null
+    readonly property var connectedNetwork: {
+        if (!opened || !wifiOn) return null
+        for (const device of wifiDevices) {
+            const network = device.networks.values.find(entry => entry.connected && entry.name)
+            if (network) return network
+        }
+        return null
+    }
     property var wifiTarget: null
     property bool wifiNeedsSecret: false
     property string wifiOperation: ""
     property string wifiError: ""
     property bool wifiScanning: false
     readonly property var adapter: SystemState.adapter
-    readonly property var bluetoothDevices: Bluetooth.devices.values
+    readonly property var bluetoothDevices: bluetoothPageVisible && adapter?.enabled ? Bluetooth.devices.values
         .filter(device => !device.blocked && device.adapter === adapter)
         .sort((a, b) => Number(b.connected) - Number(a.connected) || a.name.localeCompare(b.name))
+        : []
+    readonly property var connectedBluetooth: opened && adapter?.enabled ? Bluetooth.devices.values
+        .filter(device => device.connected && !device.blocked && device.adapter === adapter)
+        .sort((a, b) => a.name.localeCompare(b.name))[0] ?? null : null
     property bool scanning: false
     property var bluetoothTarget: null
     property string bluetoothOperation: ""
@@ -49,11 +60,11 @@ Singleton {
     property string pairCode: ""
     readonly property var sink: SystemState.sink
     readonly property var source: Pipewire.defaultAudioSource
-    readonly property var outputs: Pipewire.nodes.values.filter(node => node.isSink && !node.isStream &&
-        (node.type & PwNodeType.Audio) !== 0 && !Equalizer.isFilterNode(node))
-    readonly property var inputs: Pipewire.nodes.values.filter(node => !node.isSink && !node.isStream &&
+    readonly property var outputs: audioPageVisible ? Pipewire.nodes.values.filter(node => node.isSink && !node.isStream &&
+        (node.type & PwNodeType.Audio) !== 0 && !Equalizer.isFilterNode(node)) : []
+    readonly property var inputs: audioPageVisible ? Pipewire.nodes.values.filter(node => !node.isSink && !node.isStream &&
         (node.type & PwNodeType.Audio) !== 0 && (node.type & PwNodeType.Source) !== 0 &&
-        node.properties["device.class"] !== "monitor")
+        node.properties["device.class"] !== "monitor") : []
     property bool nightActive: false
     property bool caffeine: false
     property bool caffeineProtected: false
@@ -61,8 +72,9 @@ Singleton {
     property real lightValue: -1
 
     onOpenedChanged: {
-        if (opened && !Object.keys(identity).length) refresh()
-        else {
+        if (opened) {
+            if (!identity.user) refresh()
+        } else {
             wifiNeedsSecret = false
             wifiError = ""
             bluetoothError = ""
@@ -91,7 +103,6 @@ Singleton {
     function report(text) { feedback = text; notice.restart() }
     function refresh() {
         if (snapshot.running) return
-        lastRefreshMs = Date.now()
         snapshot.running = true
     }
     function setAvatar(path) {
@@ -106,9 +117,11 @@ Singleton {
         path: directory ? directory + (useActual ? "/actual_brightness" : "/brightness") : ""
         onDirectoryChanged: useActual = true
         onLoadFailed: if (useActual) useActual = false
+        blockLoading: false
+        blockAllReads: false
         onLoaded: {
             const value = Number(text().trim())
-            if (path && Number.isFinite(value) && !brightness.running && !brightnessDelay.running) {
+            if (path && Number.isFinite(value) && !brightness.running && !root.brightnessPending) {
                 if (root.light.value !== value)
                     root.light = Object.assign({}, root.light, {value})
                 root.lightValue = value
@@ -120,7 +133,10 @@ Singleton {
         onTriggered: backlightLevel.reload()
     }
     function scanWifi() {
-        for (const device of wifiDevices) device.scannerEnabled = wifiPageVisible && wifiOn
+        const enabled = wifiPageVisible && wifiOn
+        for (const device of wifiDevices) {
+            if (device.scannerEnabled !== enabled) device.scannerEnabled = enabled
+        }
     }
     function updateWifiScan() {
         scanWifi()
@@ -282,19 +298,43 @@ Singleton {
         objects: root.audioPageVisible ? [root.source, ...root.outputs, ...root.inputs].filter(Boolean) : []
     }
 
+    property var volumeWrites: new Map()
+    function setVolume(audio, value) {
+        if (!audio) return
+        volumeWrites.set(audio, value)
+        volumeDelay.start()
+    }
+    Timer {
+        id: volumeDelay
+        interval: 40
+        onTriggered: {
+            for (const [audio, value] of root.volumeWrites) {
+                if (audio && audio.volume !== value) audio.volume = value
+            }
+            root.volumeWrites.clear()
+        }
+    }
+
+    property bool brightnessPending: false
     function setBrightness(relative) {
         if (!light || lightValue < 0) return
-        lightValue = Math.max(light.kind === "ddc" ? 0 : 1, Math.round(relative * light.max))
-        brightnessDelay.restart()
+        const value = Math.max(light.kind === "ddc" ? 0 : 1, Math.round(relative * light.max))
+        if (value === lightValue) return
+        lightValue = value
+        brightnessPending = true
+        scheduleBrightness()
+    }
+    function scheduleBrightness() {
+        if (brightnessPending && !brightness.running && !snapshot.running) brightnessDelay.start()
     }
     Timer {
         id: brightnessDelay
-        interval: root.light?.kind === "ddc" ? 260 : 90
+        interval: root.light?.kind === "ddc" ? 180 : 65
         onTriggered: {
-            if (brightness.running) { restart(); return }
-            if (!root.light) return
+            if (!root.light || brightness.running || snapshot.running) return
+            root.brightnessPending = false
             brightness.writing = true
-            brightness.exec([root.python, root.helper, "brightness", root.light.kind, root.light.id, String(root.lightValue)])
+            brightness.exec([root.python, root.helper, "brightness", root.light.kind, root.light.id, String(root.lightValue), String(root.light.max)])
         }
     }
     Timer {
@@ -302,7 +342,7 @@ Singleton {
         repeat: true
         running: root.opened && root.light?.kind === "ddc"
         onTriggered: {
-            if (brightness.running || brightnessDelay.running) return
+            if (brightness.running || snapshot.running || root.brightnessPending) return
             brightness.writing = false
             brightness.exec([root.python, root.helper, "brightness", "ddc", root.light.id])
         }
@@ -310,27 +350,29 @@ Singleton {
     Process {
         id: brightness
         property bool writing: false
+        property string error: ""
         stdout: SplitParser {
             onRead: line => {
                 const result = JSON.parse(line)
                 if (result.brightness) {
                     root.light = result.brightness
-                    if (!brightnessDelay.running) root.lightValue = root.light.value
-                } else if (brightness.writing && result.error) {
-                    if (!brightnessDelay.running) root.lightValue = root.light?.value ?? -1
-                    root.report(result.error)
-                }
+                    if (!root.brightnessPending) root.lightValue = root.light.value
+                } else if (brightness.writing && result.error) brightness.error = result.error
             }
         }
         onExited: code => {
-            if (!code || !writing) return
-            if (!brightnessDelay.running) root.lightValue = root.light?.value ?? -1
-            root.report("Could not update display brightness.")
+            if (writing && (code || error)) {
+                if (!root.brightnessPending) root.lightValue = root.light?.value ?? -1
+                root.report(error || "Could not update display brightness.")
+            }
+            error = ""
+            root.scheduleBrightness()
         }
     }
     Process {
         id: snapshot
         command: [root.python, root.helper, "info"]
+        onExited: root.scheduleBrightness()
         stdout: SplitParser {
             onRead: line => {
                 try {
@@ -338,7 +380,7 @@ Singleton {
                     if (result.user) root.identity = result
                     if (result.brightness || result.ddc !== undefined) {
                         root.light = result.brightness ?? result.ddc
-                        if (!brightness.running && !brightnessDelay.running)
+                        if (!brightness.running && !root.brightnessPending)
                             root.lightValue = root.light?.value ?? -1
                     }
                 } catch (error) { console.warn("Shinonome Shell Control Center:", error.message) }
