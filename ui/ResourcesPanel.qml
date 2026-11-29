@@ -6,7 +6,7 @@ import "../services"
 Rectangle {
     id: panel
     implicitWidth: 464
-    implicitHeight: 466
+    implicitHeight: content.height + 34
     color: Theme.surface
     radius: 25
 
@@ -20,42 +20,104 @@ Rectangle {
         Column {
             id: content
             width: parent.width
-            spacing: 10
+            spacing: 12
             Label {
                 width: parent.width; height: 30
                 text: "System resources"; font.pixelSize: 21; font.weight: Font.DemiBold
             }
-            Graph { title: "CPU temperature"; symbol: "thermo"; metric: "temperature"; unit: "°C" }
-            Graph { title: "CPU utilization"; symbol: "cpu"; metric: "cpu"; unit: "%" }
-            Graph { title: "Memory usage"; symbol: "ram"; metric: "ram"; unit: "%" }
-
+            Row {
+                id: cards
+                width: parent.width
+                spacing: 8
+                readonly property real cardWidth: (width - spacing * 2) / 3
+                Metric {
+                    title: "CPU temp"; symbol: "thermo"; metric: "temperature"; unit: "°C"
+                    accent: Theme.palette.tertiary || (Theme.lightMode ? "#8d4666" : "#edafcb")
+                }
+                Metric {
+                    title: "CPU usage"; symbol: "cpu"; metric: "cpu"; unit: "%"
+                    accent: Theme.primary
+                }
+                Metric {
+                    title: "Memory"; symbol: "ram"; metric: "ram"; unit: "%"
+                    accent: Theme.palette.secondary || (Theme.lightMode ? "#526079" : "#b7c8e5")
+                }
+            }
+            Item {
+                width: parent.width; height: 15
+                Label { height: parent.height; text: "−120 s"; color: Theme.muted; font.pixelSize: 11 }
+                Label {
+                    anchors.right: parent.right
+                    height: parent.height; text: "Now"; color: Theme.muted; font.pixelSize: 11
+                }
+            }
         }
     }
 
-    component Graph: Rectangle {
+    component Metric: Rectangle {
         id: graph
         required property string title
         required property string symbol
         required property string metric
         required property string unit
+        required property color accent
         readonly property real multiplier: unit === "%" ? 100 : 1
         readonly property var samples: SystemState.history
         readonly property var reading: SystemState.readings[metric]
-        width: parent.width; height: 124; radius: 17
+        readonly property string value: reading == null ? "–" : Math.round(reading * multiplier) + unit
+        property real fraction: reading == null ? 0 : Math.max(0, Math.min(1, reading * multiplier / 100))
+        width: cards.cardWidth; height: 182; radius: 19
         color: Theme.low
-        Icon { x: 12; y: 13; name: graph.symbol; size: 18; tint: Theme.primary }
-        Label {
-            x: 39; y: 9; height: 26
-            text: graph.title; font.weight: Font.DemiBold
+        Accessible.role: Accessible.Indicator
+        Accessible.name: title + ": " + (reading == null ? "No reading" : value)
+        Behavior on fraction { NumberAnimation { duration: 360; easing.type: Easing.OutCubic } }
+
+        Shape {
+            id: ring
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: 9; width: 108; height: width
+            readonly property real arcRadius: width / 2 - 6
+            preferredRendererType: Shape.CurveRenderer
+            ShapePath {
+                strokeWidth: 5
+                strokeColor: Theme.mix(Theme.raised, graph.accent, 0.19)
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                PathAngleArc {
+                    centerX: ring.width / 2; centerY: ring.height / 2
+                    radiusX: ring.arcRadius; radiusY: ring.arcRadius
+                    startAngle: 125; sweepAngle: 290
+                }
+            }
+            ShapePath {
+                strokeWidth: 5
+                strokeColor: graph.fraction > 0 ? graph.accent : "transparent"
+                fillColor: "transparent"
+                capStyle: ShapePath.RoundCap
+                PathAngleArc {
+                    centerX: ring.width / 2; centerY: ring.height / 2
+                    radiusX: ring.arcRadius; radiusY: ring.arcRadius
+                    startAngle: 125; sweepAngle: 290 * graph.fraction
+                }
+            }
+            Icon {
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: 22; name: graph.symbol; size: 17; tint: graph.accent
+            }
+            Label {
+                y: 40; width: parent.width; height: 30
+                horizontalAlignment: Text.AlignHCenter
+                text: graph.value; font.pixelSize: 23; font.weight: Font.DemiBold
+            }
         }
         Label {
-            anchors.right: parent.right; anchors.rightMargin: 13
-            y: 9; height: 26; color: Theme.primary; font.pixelSize: 17; font.weight: Font.DemiBold
-            text: graph.reading == null ? "—" : Math.round(graph.reading * graph.multiplier) + graph.unit
+            y: 101; width: parent.width; height: 23
+            horizontalAlignment: Text.AlignHCenter
+            text: graph.title; font.pixelSize: 12; font.weight: Font.DemiBold; color: Theme.muted
         }
         Item {
             id: plot
-            x: 13; y: 44; width: parent.width - 26; height: 50
+            x: 12; y: 133; width: parent.width - 24; height: 36
             readonly property var groups: {
                 const series = []
                 let points = []
@@ -74,9 +136,9 @@ Rectangle {
                 return series
             }
             Repeater {
-                model: [1, 25, 49]
+                model: [1, (plot.height - 1) / 2, plot.height - 1]
                 Rectangle {
-                    required property int modelData
+                    required property real modelData
                     y: modelData; width: plot.width; height: 1
                     color: Theme.raised
                 }
@@ -90,14 +152,14 @@ Rectangle {
                     preferredRendererType: Shape.CurveRenderer
                     ShapePath {
                         strokeColor: "transparent"
-                        fillColor: Qt.rgba(Theme.primary.r, Theme.primary.g, Theme.primary.b, 0.12)
+                        fillColor: Qt.rgba(graph.accent.r, graph.accent.g, graph.accent.b, 0.14)
                         PathPolyline {
                             path: [Qt.point(trace.modelData[0].x, plot.height), ...trace.modelData,
                                 Qt.point(trace.modelData[trace.modelData.length - 1].x, plot.height)]
                         }
                     }
                     ShapePath {
-                        strokeColor: Theme.primary
+                        strokeColor: graph.accent
                         strokeWidth: 1.7
                         joinStyle: ShapePath.RoundJoin
                         fillColor: "transparent"
@@ -106,16 +168,10 @@ Rectangle {
                     Rectangle {
                         visible: trace.modelData.length === 1
                         x: trace.modelData[0].x - 1.5; y: trace.modelData[0].y - 1.5
-                        width: 3; height: width; radius: width / 2; color: Theme.primary
+                        width: 3; height: width; radius: width / 2; color: graph.accent
                     }
                 }
             }
-        }
-        Label { x: 13; y: 98; height: 19; color: Theme.muted; font.pixelSize: 11; text: "−120 s" }
-        Label {
-            anchors.right: parent.right; anchors.rightMargin: 13
-            y: 98; height: 19; color: Theme.muted; font.pixelSize: 11
-            text: graph.reading == null ? "No reading" : "Now"
         }
     }
 }
