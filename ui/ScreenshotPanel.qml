@@ -272,7 +272,7 @@ FocusScope {
                     : choice.emphasized ? Theme.selection : Theme.raised
                 CaptureIcon {
                     anchors.centerIn: parent
-                    anchors.horizontalCenterOffset: choice.symbol === "screenshot" ? 1 : 0
+                    anchors.horizontalCenterOffset: -1
                     name: choice.symbol; tint: choice.activeRecording ? Theme.recordingAccent : Theme.primary
                     size: choice.activeRecording ? 23 : 21
                 }

@@ -76,8 +76,8 @@ Row {
                 width: root.deviceCell; height: Theme.controlHeight
                 Icon {
                     anchors.centerIn: parent
-                    name: "recording"; size: root.micro ? 12 : 14
-                    tint: Theme.recordingAccent
+                    name: "videocam"; size: root.micro ? 18 : 20
+                    tint: Theme.primary
                     SequentialAnimation on opacity {
                         running: Screenshot.recording; loops: Animation.Infinite
                         NumberAnimation { to: 0.62; duration: 650; easing.type: Easing.InOutSine }
